@@ -1,9 +1,11 @@
+import asyncio
 import logging
 import os
 from telegram import Update
 from telegram.ext import Application, CommandHandler, ContextTypes
 from dotenv import load_dotenv
 from simulator import PaperEngine, DEMO_MARKETS
+from crypto_scanner import scan_market, format_report
 
 load_dotenv()
 TOKEN = os.getenv("TELEGRAM_BOT_TOKEN", "").strip()
@@ -32,12 +34,31 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
         "استخدم /help لعرض الأوامر."
     )
 
+async def myid(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    chat_id = update.effective_chat.id
+    await update.effective_message.reply_text(
+        f"معرّف محادثتك Telegram هو: {chat_id}\n"
+        "أضفه في GitHub Secrets باسم ADMIN_CHAT_ID لحصر البوت بحسابك."
+    )
+
+async def crypto_signals(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    if not await guard(update): return
+    message = await update.effective_message.reply_text("⏳ جارٍ فحص أزواج USDT من Binance Spot...")
+    try:
+        results, errors = await asyncio.to_thread(scan_market)
+        await message.edit_text(format_report(results, errors))
+    except Exception as exc:
+        log.exception("Live crypto scan failed")
+        await message.edit_text(f"تعذر إكمال الفحص الآن: {exc}\nحاول لاحقاً.")
+
 async def help_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if not await guard(update): return
     await update.message.reply_text(
         "📚 أوامر البوت\n"
         "/markets — أسواق تجريبية وهمية\n"
-        "/signals — إشارات تعليمية توضيحية\n"
+        "/cryptosignals — فحص حقيقي لأسعار Binance والمؤشرات الفنية\n"
+        "/myid — عرض معرّف محادثتك لتأمين البوت\n"
+        "/signals — أسواق افتراضية تعليمية\n"
         "/paperbuy ID YES|NO AMOUNT — شراء افتراضي\n"
         "/portfolio — المحفظة الافتراضية\n"
         "/trades — الصفقات المفتوحة\n"
@@ -129,7 +150,8 @@ def main():
         raise SystemExit("Missing TELEGRAM_BOT_TOKEN environment variable")
     app = Application.builder().token(TOKEN).build()
     for command, handler in [
-        ("start", start), ("help", help_cmd), ("markets", markets),
+        ("start", start), ("help", help_cmd), ("myid", myid),
+        ("cryptosignals", crypto_signals), ("markets", markets),
         ("signals", signals), ("paperbuy", paperbuy), ("portfolio", portfolio),
         ("trades", trades), ("sell", sell), ("performance", performance),
         ("risk", risk), ("stop", stop), ("resume", resume), ("resetdemo", resetdemo)
