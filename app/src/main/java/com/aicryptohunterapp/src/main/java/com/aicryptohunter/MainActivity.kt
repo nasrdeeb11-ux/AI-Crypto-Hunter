@@ -32,7 +32,6 @@ class MainActivity : Activity() {
     private val muted = Color.LTGRAY
     private val mainHandler = Handler(Looper.getMainLooper())
     private val worker = Executors.newSingleThreadScheduledExecutor()
-    private val symbols = listOf("BTCUSDT", "ETHUSDT", "BNBUSDT")
     private val marketSymbols = listOf(
         "BTCUSDT", "ETHUSDT", "BNBUSDT", "SOLUSDT", "XRPUSDT",
         "ADAUSDT", "DOGEUSDT", "TRXUSDT", "AVAXUSDT", "DOTUSDT",
@@ -45,6 +44,7 @@ class MainActivity : Activity() {
         "FLOWUSDT", "EGLDUSDT", "KAVAUSDT", "CRVUSDT", "COMPUSDT",
         "SNXUSDT", "DYDXUSDT", "FETUSDT", "RUNEUSDT", "JUPUSDT"
     )
+    private val symbols = marketSymbols
     private val signalViews = mutableMapOf<String, TextView>()
     private lateinit var marketContainer: LinearLayout
     private lateinit var statusView: TextView
@@ -87,7 +87,7 @@ class MainActivity : Activity() {
         content.addView(marketContainer)
 
         content.addView(sectionTitle("AI Market Scanner — التحليل الفني"))
-        content.addView(label("إشارات تعليمية مبنية على EMA 9/21 و RSI 14 على إطار الساعة.", 13f, muted, false))
+        content.addView(label("فحص فني لجميع أزواج USDT الخمسين باستخدام EMA 9/21 و RSI 14 على إطار الساعة.", 13f, muted, false))
         symbols.forEach { symbol ->
             val row = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
@@ -181,7 +181,7 @@ class MainActivity : Activity() {
                             }
                         )
                     }
-                    statusView.text = "متصل — ${market.size} زوجاً متاحاً من Binance Spot"
+                    val buyCount = snapshots.count { it.signal.startsWith("مراقبة شراء") }\n                    val sellCount = snapshots.count { it.signal.startsWith("مراقبة بيع") }\n                    statusView.text = "متصل — ${market.size} زوجاً | فُحص ${snapshots.size} | شراء محتمل: $buyCount | بيع محتمل: $sellCount"
                     updatedView.text = "آخر تحديث: " + SimpleDateFormat("HH:mm:ss", Locale.getDefault()).format(Date())
                     refreshButton.isEnabled = true
                     loading = false
@@ -216,21 +216,26 @@ class MainActivity : Activity() {
     private data class Snapshot(val symbol: String, val signal: String)
 
     private fun fetchSnapshot(symbol: String): Snapshot {
-        val candles = JSONArray(getText(
-            "https://data-api.binance.vision/api/v3/klines?symbol=$symbol&interval=1h&limit=100"
-        ))
-        val closes = (0 until candles.length()).map { candles.getJSONArray(it).getString(4).toDouble() }
-        val ema9 = ema(closes, 9)
-        val ema21 = ema(closes, 21)
-        val rsi = rsi(closes, 14)
-        val signal = when {
-            ema9 > ema21 && rsi in 50.0..68.0 ->
-                "مراقبة شراء محتملة | EMA9 أعلى من EMA21 | RSI ${"%.1f".format(Locale.US, rsi)}"
-            ema9 < ema21 && rsi in 32.0..50.0 ->
-                "مراقبة بيع محتملة | EMA9 أدنى من EMA21 | RSI ${"%.1f".format(Locale.US, rsi)}"
-            else -> "انتظار — لا توجد إشارة واضحة | RSI ${"%.1f".format(Locale.US, rsi)}"
+        return try {
+            val candles = JSONArray(getText(
+                "https://data-api.binance.vision/api/v3/klines?symbol=$symbol&interval=1h&limit=100"
+            ))
+            val closes = (0 until candles.length()).map { candles.getJSONArray(it).getString(4).toDouble() }
+            if (closes.size < 22) return Snapshot(symbol, "بيانات غير كافية للتحليل")
+            val ema9 = ema(closes, 9)
+            val ema21 = ema(closes, 21)
+            val rsi = rsi(closes, 14)
+            val signal = when {
+                ema9 > ema21 && rsi in 50.0..68.0 ->
+                    "مراقبة شراء محتملة | EMA9 أعلى من EMA21 | RSI ${"%.1f".format(Locale.US, rsi)}"
+                ema9 < ema21 && rsi in 32.0..50.0 ->
+                    "مراقبة بيع محتملة | EMA9 أدنى من EMA21 | RSI ${"%.1f".format(Locale.US, rsi)}"
+                else -> "انتظار — لا توجد إشارة واضحة | RSI ${"%.1f".format(Locale.US, rsi)}"
+            }
+            Snapshot(symbol, signal)
+        } catch (e: Exception) {
+            Snapshot(symbol, "تعذر تحليل هذا الزوج — ستتم المحاولة لاحقاً")
         }
-        return Snapshot(symbol, signal)
     }
 
     private fun getText(address: String): String {
