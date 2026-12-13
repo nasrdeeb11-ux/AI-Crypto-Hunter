@@ -181,7 +181,8 @@ class MainActivity : Activity() {
                             }
                         )
                     }
-                    val buyCount = snapshots.count { it.signal.startsWith("مراقبة شراء") }\n                    val sellCount = snapshots.count { it.signal.startsWith("مراقبة بيع") }\n                    statusView.text = "متصل — ${market.size} زوجاً | فُحص ${snapshots.size} | شراء محتمل: $buyCount | بيع محتمل: $sellCount"
+                    val buyCount = snapshots.count { it.signal.startsWith("مراقبة شراء") }
+                    val sellCount = snapshots.count { it.signal.startsWith("مراقبة بيع") }\n                    statusView.text = "متصل — ${market.size} زوجاً | فُحص ${snapshots.size} | شراء محتمل: $buyCount | بيع محتمل: $sellCount"
                     updatedView.text = "آخر تحديث: " + SimpleDateFormat("HH:mm:ss", Locale.getDefault()).format(Date())
                     refreshButton.isEnabled = true
                     loading = false
