@@ -1,0 +1,21 @@
+name: Telegram paper bot tests
+on:
+  push:
+    paths:
+      - 'telegram_bot/**'
+      - '.github/workflows/telegram-bot-tests.yml'
+  pull_request:
+    paths:
+      - 'telegram_bot/**'
+      - '.github/workflows/telegram-bot-tests.yml'
+  workflow_dispatch:
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install -r telegram_bot/requirements.txt
+      - run: cd telegram_bot && python -m unittest discover -s tests -v
