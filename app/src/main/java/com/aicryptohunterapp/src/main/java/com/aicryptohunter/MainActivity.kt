@@ -21,6 +21,7 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import java.util.concurrent.Executors
+import java.util.concurrent.CompletableFuture
 import java.util.concurrent.TimeUnit
 
 class MainActivity : Activity() {
@@ -32,6 +33,7 @@ class MainActivity : Activity() {
     private val muted = Color.LTGRAY
     private val mainHandler = Handler(Looper.getMainLooper())
     private val worker = Executors.newSingleThreadScheduledExecutor()
+    private val scannerPool = Executors.newFixedThreadPool(5)
     private val marketSymbols = listOf(
         "BTCUSDT", "ETHUSDT", "BNBUSDT", "SOLUSDT", "XRPUSDT",
         "ADAUSDT", "DOGEUSDT", "TRXUSDT", "AVAXUSDT", "DOTUSDT",
@@ -152,7 +154,9 @@ class MainActivity : Activity() {
         worker.execute {
             try {
                 val market = fetchMarketPrices()
-                val snapshots = symbols.map { fetchSnapshot(it) }
+                val snapshots = symbols.map { symbol ->
+                    CompletableFuture.supplyAsync({ fetchSnapshot(symbol) }, scannerPool)
+                }.map { it.join() }
                 mainHandler.post {
                     marketContainer.removeAllViews()
                     market.forEach { item ->
@@ -273,6 +277,7 @@ class MainActivity : Activity() {
 
     override fun onDestroy() {
         worker.shutdownNow()
+        scannerPool.shutdownNow()
         super.onDestroy()
     }
 }
