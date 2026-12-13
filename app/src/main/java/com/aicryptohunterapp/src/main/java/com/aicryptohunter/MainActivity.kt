@@ -209,7 +209,7 @@ class MainActivity : Activity() {
             val item = bySymbol[symbol] ?: return@mapNotNull null
             val price = item.getString("lastPrice").toDouble()
             val change = item.getString("priceChangePercent").toDouble()
-            Triple(symbol, Triple(format.format(price), String.format(Locale.US, "%+.2f%%", change), change))
+            symbol to Triple(format.format(price), String.format(Locale.US, "%+.2f%%", change), change)
         }
     }
 
