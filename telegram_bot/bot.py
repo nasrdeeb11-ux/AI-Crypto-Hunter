@@ -51,6 +51,52 @@ async def crypto_signals(update: Update, context: ContextTypes.DEFAULT_TYPE):
         log.exception("Live crypto scan failed")
         await message.edit_text(f"تعذر إكمال الفحص الآن: {exc}\nحاول لاحقاً.")
 
+async def scheduled_scan(context: ContextTypes.DEFAULT_TYPE):
+    chat_id = context.job.chat_id
+    try:
+        results, errors = await asyncio.to_thread(scan_market)
+        candidates = [row for row in results if row["signal"] in ("شراء محتمل", "بيع محتمل")]
+        if candidates:
+            await context.bot.send_message(chat_id=chat_id, text=format_report(results, errors))
+    except Exception:
+        log.exception("Scheduled Binance scan failed")
+        await context.bot.send_message(chat_id=chat_id, text="تعذر إكمال الفحص الدوري؛ سيُعاد المحاولة في الموعد التالي.")
+
+
+async def autostart(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    if not await guard(update): return
+    if context.job_queue is None:
+        await update.effective_message.reply_text("ميزة الجدولة غير متاحة حالياً. تحقق من تثبيت إضافات job-queue.")
+        return
+    chat_id = update.effective_chat.id
+    interval_minutes = max(15, min(1440, int(os.getenv("SCAN_INTERVAL_MINUTES", "60"))))
+    job_name = f"binance_scan_{chat_id}"
+    for job in context.job_queue.get_jobs_by_name(job_name):
+        job.schedule_removal()
+    context.job_queue.run_repeating(
+        scheduled_scan, interval=interval_minutes * 60, first=5,
+        chat_id=chat_id, name=job_name
+    )
+    await update.effective_message.reply_text(
+        f"✅ بدأ الفحص الدوري لأسواق Binance Spot كل {interval_minutes} دقيقة. "
+        "ستصلك رسالة عند ظهور إشارات وفق الشروط الفنية. استخدم /autostop لإيقافه."
+    )
+
+
+async def autostop(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    if not await guard(update): return
+    if context.job_queue is None:
+        await update.effective_message.reply_text("ميزة الجدولة غير متاحة حالياً.")
+        return
+    job_name = f"binance_scan_{update.effective_chat.id}"
+    jobs = context.job_queue.get_jobs_by_name(job_name)
+    for job in jobs:
+        job.schedule_removal()
+    await update.effective_message.reply_text(
+        "⏹️ تم إيقاف الفحص الدوري." if jobs else "لا يوجد فحص دوري نشط لهذه المحادثة."
+    )
+
+
 async def help_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if not await guard(update): return
     await update.message.reply_text(
@@ -151,7 +197,7 @@ def main():
     app = Application.builder().token(TOKEN).build()
     for command, handler in [
         ("start", start), ("help", help_cmd), ("myid", myid),
-        ("cryptosignals", crypto_signals), ("markets", markets),
+        ("cryptosignals", crypto_signals), ("autostart", autostart), ("autostop", autostop), ("markets", markets),
         ("signals", signals), ("paperbuy", paperbuy), ("portfolio", portfolio),
         ("trades", trades), ("sell", sell), ("performance", performance),
         ("risk", risk), ("stop", stop), ("resume", resume), ("resetdemo", resetdemo)
