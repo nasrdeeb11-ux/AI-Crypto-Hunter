@@ -7,7 +7,7 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 BASE = "https://data-api.binance.vision/api/v3"
 QUOTE_ASSET = "USDT"
 MIN_QUOTE_VOLUME = 5_000_000.0
-UNIVERSE_LIMIT = 60
+UNIVERSE_LIMIT = 50
 MAX_WORKERS = 8
 INTERVAL = "1h"
 EXCLUDED_SUFFIXES = ("UPUSDT", "DOWNUSDT", "BULLUSDT", "BEARUSDT")
@@ -114,21 +114,22 @@ def scan_symbol(symbol, quote_volume=0.0):
     if ema9 > ema21 and 50.0 <= rsi <= 68.0 and score >= 55.0:
         signal = "شراء محتمل"
         stop_loss = price - (1.5 * atr)
-        target = price + (2.0 * atr)
+        targets = [price + (1.0 * atr), price + (2.0 * atr), price + (3.0 * atr)]
     elif ema9 < ema21 and 32.0 <= rsi <= 50.0 and score >= 55.0:
         signal = "اتجاه هابط"
         stop_loss = price + (1.5 * atr)
-        target = price - (2.0 * atr)
+        targets = [price - (1.0 * atr), price - (2.0 * atr), price - (3.0 * atr)]
     else:
         signal = "انتظار"
-        stop_loss = target = None
+        stop_loss = None
+        targets = []
 
     return {
         "symbol": symbol, "price": price, "ema9": ema9, "ema21": ema21,
         "rsi": rsi, "atr": atr, "volume_ratio": volume_ratio,
         "quote_volume": quote_volume, "trend_pct": trend_pct,
         "score": score, "signal": signal, "stop_loss": stop_loss,
-        "target": target, "interval": INTERVAL,
+        "targets": targets, "interval": INTERVAL,
     }
 
 
@@ -187,7 +188,9 @@ def format_report(results, errors):
             f"{index}) {icon} {row['symbol']} — {row['signal']} | الدرجة {row['score']:.0f}/100\n"
             f"السعر: {row['price']:.8g} USDT | RSI: {row['rsi']:.1f} | حجم التداول: {row['volume_ratio']:.2f}x\n"
             f"EMA9: {row['ema9']:.8g} | EMA21: {row['ema21']:.8g}\n"
-            f"وقف خسارة تعليمي: {row['stop_loss']:.8g} | هدف تعليمي: {row['target']:.8g}"
+            f"وقف خسارة تعليمي: {row['stop_loss']:.8g}\n"
+            f"الأهداف التعليمية: 1) {row['targets'][0]:.8g} | "
+            f"2) {row['targets'][1]:.8g} | 3) {row['targets'][2]:.8g}"
         )
     if errors:
         lines.append(f"\nملاحظة: تعذر تحليل {len(errors)} زوجاً؛ قد تكون هناك قيود اتصال أو بيانات.")
