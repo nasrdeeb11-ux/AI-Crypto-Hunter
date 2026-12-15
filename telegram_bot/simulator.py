@@ -3,10 +3,21 @@ import sqlite3
 from datetime import datetime, timezone
 
 DEMO_MARKETS = {
-    "DEMO1": {"id": "DEMO1", "question": "هل سيرتفع مؤشر افتراضي؟", "yes": 0.62, "no": 0.38},
-    "DEMO2": {"id": "DEMO2", "question": "هل سيتجاوز أصل افتراضي مستوى محدداً؟", "yes": 0.44, "no": 0.56},
-    "DEMO3": {"id": "DEMO3", "question": "هل سيتحقق حدث تجريبي؟", "yes": 0.53, "no": 0.47},
+    "DEMO01": {"id": "DEMO01", "question": "هل سيرتفع مؤشر افتراضي؟", "yes": 0.62, "no": 0.38},
+    "DEMO02": {"id": "DEMO02", "question": "هل سيتجاوز أصل افتراضي مستوى محدداً؟", "yes": 0.44, "no": 0.56},
+    "DEMO03": {"id": "DEMO03", "question": "هل سيتحقق حدث تجريبي؟", "yes": 0.53, "no": 0.47},
 }
+
+# Accept older spellings as aliases, while storing the displayed market IDs.
+MARKET_ALIASES = {
+    "DEMO1": "DEMO01", "DEMO001": "DEMO01",
+    "DEMO2": "DEMO02", "DEMO002": "DEMO02",
+    "DEMO3": "DEMO03", "DEMO003": "DEMO03",
+}
+
+def normalize_market_id(market_id):
+    market_id = str(market_id).strip().upper()
+    return MARKET_ALIASES.get(market_id, market_id)
 
 class PaperEngine:
     def __init__(self, path="paper_trading.db"):
@@ -32,11 +43,13 @@ class PaperEngine:
         return self.db.execute("SELECT * FROM accounts WHERE chat_id=?", (chat_id,)).fetchone()
 
     def _price(self, market_id, outcome):
+        market_id = normalize_market_id(market_id)
         if market_id not in DEMO_MARKETS: raise KeyError("معرّف السوق غير موجود. استخدم /markets")
         if outcome not in ("YES", "NO"): raise ValueError("النتيجة يجب أن تكون YES أو NO")
         return DEMO_MARKETS[market_id]["yes" if outcome == "YES" else "no"]
 
     def buy(self, chat_id, market_id, outcome, amount):
+        market_id = normalize_market_id(market_id)
         a = self._account(chat_id)
         if a["paused"]: raise ValueError("المحاكاة متوقفة. استخدم /resume")
         if amount <= 0: raise ValueError("المبلغ يجب أن يكون أكبر من صفر")
