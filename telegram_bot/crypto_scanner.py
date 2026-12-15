@@ -116,7 +116,7 @@ def scan_symbol(symbol, quote_volume=0.0):
         stop_loss = price - (1.5 * atr)
         target = price + (2.0 * atr)
     elif ema9 < ema21 and 32.0 <= rsi <= 50.0 and score >= 55.0:
-        signal = "بيع محتمل"
+        signal = "اتجاه هابط"
         stop_loss = price + (1.5 * atr)
         target = price - (2.0 * atr)
     else:
@@ -158,14 +158,14 @@ def scan_market(symbols=None, max_workers=MAX_WORKERS):
             except Exception as exc:
                 errors.append((symbol, str(exc)))
 
-    priority = {"شراء محتمل": 0, "بيع محتمل": 1, "انتظار": 2}
+    priority = {"شراء محتمل": 0, "اتجاه هابط": 1, "انتظار": 2}
     results.sort(key=lambda row: (priority[row["signal"]], -row["score"], -row["quote_volume"]))
     return results, errors
 
 
 def format_report(results, errors):
     buys = [row for row in results if row["signal"] == "شراء محتمل"]
-    sells = [row for row in results if row["signal"] == "بيع محتمل"]
+    sells = [row for row in results if row["signal"] == "اتجاه هابط"]
     lines = [
         "🛰️ AI CRYPTO HUNTER — Binance Spot",
         "الفترة: شمعة ساعة مغلقة | EMA 9/21 | RSI 14 | ATR 14",
