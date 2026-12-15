@@ -4,8 +4,8 @@ import os
 from telegram import Update
 from telegram.ext import Application, CommandHandler, ContextTypes
 from dotenv import load_dotenv
-from simulator import PaperEngine, DEMO_MARKETS
-from crypto_scanner import scan_market, format_report
+from simulator import PaperEngine
+from crypto_scanner import scan_market, format_report, get_market_tickers
 
 load_dotenv()
 TOKEN = os.getenv("TELEGRAM_BOT_TOKEN", "").strip()
@@ -30,7 +30,7 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if not await guard(update): return
     await update.message.reply_text(
         "🤖 AI Trading Hunter — وضع المحاكاة التعليمية\n\n"
-        "لا يوجد اتصال بمنصة تداول ولا أموال حقيقية.\n"
+        "الأسعار والبيانات من Binance Spot مباشرة، والصفقات افتراضية دون أموال حقيقية.\n"
         "استخدم /help لعرض الأوامر."
     )
 
@@ -101,13 +101,13 @@ async def help_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if not await guard(update): return
     await update.message.reply_text(
         "📚 أوامر البوت\n"
-        "/markets — أسواق تجريبية وهمية\n"
+        "/markets — أسعار حقيقية مباشرة من Binance Spot\n"
         "/cryptosignals — أفضل 5 فرص شراء مع الأهداف والمخاطرة من Binance\n"
         "/autostart — تشغيل الفحص الدوري والإشعارات\n"
         "/autostop — إيقاف الفحص الدوري\n"
         "/myid — عرض معرّف محادثتك لتأمين البوت\n"
-        "/signals — أسواق افتراضية تعليمية\n"
-        "/paperbuy ID YES|NO AMOUNT — شراء افتراضي\n"
+        "/signals — تحليل وإشارات مبنية على أسعار Binance الحقيقية\n"
+        "/paperbuy SYMBOL BUY AMOUNT — شراء افتراضي (مثال: /paperbuy BTCUSDT BUY 20)\n"
         "/portfolio — المحفظة الافتراضية\n"
         "/trades — الصفقات المفتوحة\n"
         "/sell POSITION_ID — إغلاق صفقة افتراضية\n"
@@ -120,24 +120,31 @@ async def help_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
 async def markets(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if not await guard(update): return
-    lines = ["📊 أسواق تعليمية اصطناعية (ليست أسعاراً حقيقية):"]
-    for m in DEMO_MARKETS.values():
-        lines.append(f"\n{m['id']} — {m['question']}\nYES: {m['yes']:.2f} | NO: {m['no']:.2f}")
-    await update.message.reply_text("\n".join(lines))
+    message = await update.effective_message.reply_text("⏳ جارٍ جلب أسعار Binance Spot الحقيقية...")
+    try:
+        rows = await asyncio.to_thread(get_market_tickers, 15)
+        if not rows:
+            await message.edit_text("لم تصل بيانات أسعار من Binance حالياً. حاول بعد قليل.")
+            return
+        lines = ["📊 أسعار Binance Spot الحقيقية — USDT", "السعر الحالي | تغير 24 ساعة | حجم التداول:"]
+        for row in rows:
+            lines.append(
+                f"\\n{row['symbol']} — {row['price']:.8g} USDT"
+                f"\\nالتغير: {row['change_pct']:+.2f}% | الحجم: {row['quote_volume']:,.0f} USDT"
+            )
+        lines.append("\\nالبيانات مباشرة من Binance؛ قد تتغير لحظة بلحظة. التداول افتراضي فقط.")
+        await message.edit_text("\\n".join(lines))
+    except Exception as exc:
+        log.exception("Binance market prices failed")
+        await message.edit_text(f"تعذر جلب الأسعار الحقيقية من Binance: {exc}")
 
 async def signals(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    if not await guard(update): return
-    lines = ["🔎 إشارات توضيحية فقط — لا تمثل توصيات أو بيانات سوق حقيقية:"]
-    for m in DEMO_MARKETS.values():
-        gap = abs(m["yes"] - 0.5)
-        label = "ميل افتراضي YES" if m["yes"] > 0.5 else "ميل افتراضي NO"
-        lines.append(f"\n{m['id']} | {label} | السعر التجريبي {m['yes']:.2f} | بُعد عن 0.50: {gap:.2f}")
-    await update.message.reply_text("\n".join(lines))
+    await crypto_signals(update, context)
 
 async def paperbuy(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if not await guard(update): return
     if len(context.args) != 3:
-        await update.message.reply_text("الصيغة: /paperbuy DEMO01 YES 20")
+        await update.message.reply_text("الصيغة: /paperbuy BTCUSDT BUY 20")
         return
     market_id, outcome, raw_amount = context.args
     try:
