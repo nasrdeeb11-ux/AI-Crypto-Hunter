@@ -55,7 +55,7 @@ async def scheduled_scan(context: ContextTypes.DEFAULT_TYPE):
     chat_id = context.job.chat_id
     try:
         results, errors = await asyncio.to_thread(scan_market)
-        candidates = [row for row in results if row["signal"] in ("شراء محتمل", "بيع محتمل")]
+        candidates = [row for row in results if row["signal"] in ("شراء محتمل", "اتجاه هابط")]
         if candidates:
             await context.bot.send_message(chat_id=chat_id, text=format_report(results, errors))
     except Exception:
