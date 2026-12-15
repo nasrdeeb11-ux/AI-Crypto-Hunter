@@ -102,7 +102,9 @@ async def help_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE):
     await update.message.reply_text(
         "📚 أوامر البوت\n"
         "/markets — أسواق تجريبية وهمية\n"
-        "/cryptosignals — فحص حقيقي لأسعار Binance والمؤشرات الفنية\n"
+        "/cryptosignals — أفضل 10 فرص من Binance\n"
+        "/autostart — تشغيل الفحص الدوري والإشعارات\n"
+        "/autostop — إيقاف الفحص الدوري\n"
         "/myid — عرض معرّف محادثتك لتأمين البوت\n"
         "/signals — أسواق افتراضية تعليمية\n"
         "/paperbuy ID YES|NO AMOUNT — شراء افتراضي\n"
