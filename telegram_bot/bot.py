@@ -150,8 +150,9 @@ async def paperbuy(update: Update, context: ContextTypes.DEFAULT_TYPE):
     try:
         result = engine.buy(update.effective_chat.id, market_id.upper(), outcome.upper(), float(raw_amount))
         await update.message.reply_text(result)
-    except (ValueError, KeyError) as exc:
-        await update.message.reply_text(f"تعذر تنفيذ الصفقة الافتراضية: {exc}")
+    except Exception as exc:
+        log.exception("Paper buy failed")
+        await update.message.reply_text(f"تعذر تنفيذ الصفقة الافتراضية بسعر السوق الحقيقي: {exc}")
 
 async def portfolio(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if not await guard(update): return
