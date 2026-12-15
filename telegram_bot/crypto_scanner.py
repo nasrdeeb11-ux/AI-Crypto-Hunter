@@ -124,12 +124,26 @@ def scan_symbol(symbol, quote_volume=0.0):
         stop_loss = None
         targets = []
 
+    risk_distance = abs(price - stop_loss) if stop_loss is not None else None
+    risk_pct = (risk_distance / price * 100.0) if risk_distance and price else None
+    target_pcts = [
+        ((target - price) / price * 100.0) if signal == "شراء محتمل"
+        else ((price - target) / price * 100.0)
+        for target in targets
+    ]
+    risk_rewards = [
+        (abs(target - price) / risk_distance) if risk_distance else None
+        for target in targets
+    ]
+
     return {
         "symbol": symbol, "price": price, "ema9": ema9, "ema21": ema21,
         "rsi": rsi, "atr": atr, "volume_ratio": volume_ratio,
         "quote_volume": quote_volume, "trend_pct": trend_pct,
         "score": score, "signal": signal, "stop_loss": stop_loss,
-        "targets": targets, "interval": INTERVAL,
+        "targets": targets, "target_pcts": target_pcts,
+        "risk_pct": risk_pct, "risk_rewards": risk_rewards,
+        "interval": INTERVAL,
     }
 
 
@@ -165,37 +179,43 @@ def scan_market(symbols=None, max_workers=MAX_WORKERS):
 
 
 def format_report(results, errors):
+    """Format only the five highest-scoring bullish candidates with full risk levels."""
     buys = [row for row in results if row["signal"] == "شراء محتمل"]
     sells = [row for row in results if row["signal"] == "اتجاه هابط"]
     lines = [
-        "🛰️ AI CRYPTO HUNTER — Binance Spot",
+        "🛰️ AI CRYPTO HUNTER V2 — Binance Spot",
         "الفترة: شمعة ساعة مغلقة | EMA 9/21 | RSI 14 | ATR 14",
         f"تحليل ناجح: {len(results)} | تعذر: {len(errors)}",
         f"🟢 شراء محتمل: {len(buys)} | 🔴 ضغط هابط: {len(sells)}",
-        "الترتيب حسب درجة فنية وسيولة 24 ساعة:",
+        "أفضل 5 فرص شراء مرتبة حسب الدرجة الفنية والسيولة:",
         "",
     ]
     candidates = sorted(
-        buys + sells,
-        key=lambda row: (row["score"], row["quote_volume"]),
-        reverse=True,
-    )[:10]
+        buys, key=lambda row: (row["score"], row["quote_volume"]), reverse=True
+    )[:5]
     if not candidates:
-        lines.append("لا توجد فرص تستوفي شروط الفحص حالياً. لا تدخل صفقة لمجرد وجود حركة.")
+        lines.append("لا توجد فرص شراء تستوفي الشروط حالياً. لا تدخل صفقة لمجرد وجود حركة.")
     for index, row in enumerate(candidates, 1):
-        icon = "🟢" if row["signal"] == "شراء محتمل" else "🔴"
+        targets = row["targets"]
+        target_pcts = row.get("target_pcts", [])
+        risk_rewards = row.get("risk_rewards", [])
+        target_lines = []
+        for n, target in enumerate(targets):
+            pct = target_pcts[n] if n < len(target_pcts) else 0.0
+            rr = risk_rewards[n] if n < len(risk_rewards) else 0.0
+            target_lines.append(f"T{n+1}: {target:.8g} (+{pct:.2f}%, R:R {rr:.2f}:1)")
         lines.append(
-            f"{index}) {icon} {row['symbol']} — {row['signal']} | الدرجة {row['score']:.0f}/100\n"
-            f"السعر: {row['price']:.8g} USDT | RSI: {row['rsi']:.1f} | حجم التداول: {row['volume_ratio']:.2f}x\n"
-            f"EMA9: {row['ema9']:.8g} | EMA21: {row['ema21']:.8g}\n"
-            f"وقف خسارة تعليمي: {row['stop_loss']:.8g}\n"
-            f"الأهداف التعليمية: 1) {row['targets'][0]:.8g} | "
-            f"2) {row['targets'][1]:.8g} | 3) {row['targets'][2]:.8g}"
+            f"{index}) 🟢 {row['symbol']} — الدرجة {row['score']:.0f}/100\n"
+            f"الدخول المرجعي: {row['price']:.8g} USDT | RSI: {row['rsi']:.1f}\n"
+            f"EMA9: {row['ema9']:.8g} | EMA21: {row['ema21']:.8g} | حجم التداول: {row['volume_ratio']:.2f}x\n"
+            f"وقف الخسارة: {row['stop_loss']:.8g} (-{row.get('risk_pct', 0.0):.2f}%)\n"
+            + "الأهداف: " + " | ".join(target_lines)
         )
     if errors:
         lines.append(f"\nملاحظة: تعذر تحليل {len(errors)} زوجاً؛ قد تكون هناك قيود اتصال أو بيانات.")
     lines.append(
-        "\nالدرجة قواعد فنية وليست ذكاءً اصطناعياً تنبؤياً. المستويات تقديرية من ATR، "
-        "وليست أوامر تداول. لا ينفذ البوت أي صفقة."
+        "\nالإشارات تعليمية مبنية على قواعد فنية وليست تنبؤاً مضموناً. "
+        "نسب العائد/المخاطرة حسابية قبل الرسوم والانزلاق، والمستويات ليست أوامر تداول. "
+        "لا ينفذ البوت أي صفقة حقيقية."
     )
     return "\n".join(lines)
