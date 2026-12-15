@@ -219,3 +219,48 @@ def format_report(results, errors):
         "لا ينفذ البوت أي صفقة حقيقية."
     )
     return "\n".join(lines)
+
+
+def get_spot_price(symbol):
+    """Fetch a live reference price from Binance Spot."""
+    symbol = str(symbol).strip().upper()
+    if not symbol.endswith(QUOTE_ASSET) or not symbol[:-len(QUOTE_ASSET)].isalnum():
+        raise ValueError("استخدم زوج Binance Spot بصيغة عملةUSDT مثل BTCUSDT.")
+    query = urllib.parse.urlencode({"symbol": symbol})
+    payload = _get_json("/ticker/price?" + query)
+    if not isinstance(payload, dict) or payload.get("symbol") != symbol:
+        raise ValueError(f"الزوج {symbol} غير متاح في Binance Spot.")
+    price = float(payload["price"])
+    if price <= 0:
+        raise RuntimeError(f"سعر Binance غير صالح للزوج {symbol}.")
+    return price
+
+
+def get_market_tickers(limit=15):
+    """Return live Binance Spot USDT tickers ranked by 24h quote volume."""
+    exchange_info = _get_json("/exchangeInfo")
+    tickers = _get_json("/ticker/24hr")
+    eligible = set()
+    for item in exchange_info.get("symbols", []):
+        symbol = item.get("symbol", "")
+        if (item.get("status") == "TRADING"
+            and item.get("quoteAsset") == QUOTE_ASSET
+            and item.get("isSpotTradingAllowed", False)
+            and not any(symbol.endswith(suffix) for suffix in EXCLUDED_SUFFIXES)):
+            eligible.add(symbol)
+    rows = []
+    for ticker in tickers:
+        symbol = ticker.get("symbol")
+        if symbol not in eligible:
+            continue
+        volume = float(ticker.get("quoteVolume", 0.0))
+        if volume < MIN_QUOTE_VOLUME:
+            continue
+        rows.append({
+            "symbol": symbol,
+            "price": float(ticker["lastPrice"]),
+            "change_pct": float(ticker.get("priceChangePercent", 0.0)),
+            "quote_volume": volume,
+        })
+    rows.sort(key=lambda row: row["quote_volume"], reverse=True)
+    return rows[:max(1, int(limit))]
