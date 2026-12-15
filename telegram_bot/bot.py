@@ -129,11 +129,11 @@ async def markets(update: Update, context: ContextTypes.DEFAULT_TYPE):
         lines = ["📊 أسعار Binance Spot الحقيقية — USDT", "السعر الحالي | تغير 24 ساعة | حجم التداول:"]
         for row in rows:
             lines.append(
-                f"\\n{row['symbol']} — {row['price']:.8g} USDT"
-                f"\\nالتغير: {row['change_pct']:+.2f}% | الحجم: {row['quote_volume']:,.0f} USDT"
+                f"\n{row['symbol']} — {row['price']:.8g} USDT"
+                f"\nالتغير: {row['change_pct']:+.2f}% | الحجم: {row['quote_volume']:,.0f} USDT"
             )
-        lines.append("\\nالبيانات مباشرة من Binance؛ قد تتغير لحظة بلحظة. التداول افتراضي فقط.")
-        await message.edit_text("\\n".join(lines))
+        lines.append("\nالبيانات مباشرة من Binance؛ قد تتغير لحظة بلحظة. التداول افتراضي فقط.")
+        await message.edit_text("\n".join(lines))
     except Exception as exc:
         log.exception("Binance market prices failed")
         await message.edit_text(f"تعذر جلب الأسعار الحقيقية من Binance: {exc}")
