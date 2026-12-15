@@ -1,24 +1,8 @@
-"""Offline educational paper-trading engine with visibly fictional moving demo prices."""
-import math
+"""Paper-trading engine using live Binance Spot prices; balances and orders remain virtual."""
 import sqlite3
 from datetime import datetime, timezone
 
-DEMO_MARKETS = {
-    "DEMO01": {"id": "DEMO01", "question": "هل سيرتفع مؤشر افتراضي؟", "yes": 0.62, "no": 0.38},
-    "DEMO02": {"id": "DEMO02", "question": "هل سيتجاوز أصل افتراضي مستوى محدداً؟", "yes": 0.44, "no": 0.56},
-    "DEMO03": {"id": "DEMO03", "question": "هل سيتحقق حدث تجريبي؟", "yes": 0.53, "no": 0.47},
-}
-
-MARKET_ALIASES = {
-    "DEMO1": "DEMO01", "DEMO001": "DEMO01",
-    "DEMO2": "DEMO02", "DEMO002": "DEMO02",
-    "DEMO3": "DEMO03", "DEMO003": "DEMO03",
-}
-
-
-def normalize_market_id(market_id):
-    market_id = str(market_id).strip().upper()
-    return MARKET_ALIASES.get(market_id, market_id)
+from crypto_scanner import get_spot_price
 
 
 class PaperEngine:
@@ -44,66 +28,53 @@ class PaperEngine:
         self.db.commit()
         return self.db.execute("SELECT * FROM accounts WHERE chat_id=?", (chat_id,)).fetchone()
 
-    def _simulated_yes_price(self, market_id, now=None):
-        """Return a deterministic time-varying fictional quote, never an exchange price."""
-        market_id = normalize_market_id(market_id)
-        if market_id not in DEMO_MARKETS:
-            raise KeyError("معرّف السوق غير موجود. استخدم /markets")
-        now = now or datetime.now(timezone.utc)
-        if now.tzinfo is None:
-            now = now.replace(tzinfo=timezone.utc)
-        minutes = now.timestamp() / 60.0
-        market_index = int(market_id[-1]) - 1
-        phase = market_index * 1.31
-        base = DEMO_MARKETS[market_id]["yes"]
-        movement = (
-            0.025 * math.sin((2.0 * math.pi * minutes / 90.0) + phase)
-            + 0.012 * math.sin((2.0 * math.pi * minutes / 27.0) + phase * 1.7)
-        )
-        return round(max(0.05, min(0.95, base + movement)), 6)
-
-    def _price(self, market_id, outcome, now=None):
-        market_id = normalize_market_id(market_id)
-        if market_id not in DEMO_MARKETS:
-            raise KeyError("معرّف السوق غير موجود. استخدم /markets")
-        if outcome not in ("YES", "NO"):
-            raise ValueError("النتيجة يجب أن تكون YES أو NO")
-        yes_price = self._simulated_yes_price(market_id, now)
-        return yes_price if outcome == "YES" else round(1.0 - yes_price, 6)
+    def _price(self, market_id, outcome="BUY", now=None):
+        if outcome != "BUY":
+            raise ValueError("نوع الصفقة المدعوم هو BUY فقط في تداول Spot.")
+        return get_spot_price(str(market_id).strip().upper())
 
     def buy(self, chat_id, market_id, outcome, amount, now=None):
-        market_id = normalize_market_id(market_id)
-        a = self._account(chat_id)
-        if a["paused"]:
+        symbol = str(market_id).strip().upper()
+        outcome = str(outcome).strip().upper()
+        account = self._account(chat_id)
+        if account["paused"]:
             raise ValueError("المحاكاة متوقفة. استخدم /resume")
+        if outcome != "BUY":
+            raise ValueError("استخدم BUY فقط، مثال: /paperbuy BTCUSDT BUY 20")
         if amount <= 0:
             raise ValueError("المبلغ يجب أن يكون أكبر من صفر")
-        if amount > a["balance"]:
+        if amount > account["balance"]:
             raise ValueError("الرصيد الافتراضي غير كافٍ")
-        if amount > a["balance"] * a["risk_pct"] / 100:
-            raise ValueError(f"المبلغ يتجاوز حد المخاطرة {a['risk_pct']:.1f}% من الرصيد.")
-        price = self._price(market_id, outcome, now)
-        shares = amount / price
-        self.db.execute("UPDATE accounts SET balance=balance-? WHERE chat_id=?", (amount, chat_id))
+        if amount > account["balance"] * account["risk_pct"] / 100:
+            raise ValueError(f"المبلغ يتجاوز حد المخاطرة {account['risk_pct']:.1f}% من الرصيد.")
+        price = self._price(symbol)
+        quantity = amount / price
+        timestamp = (now or datetime.now(timezone.utc)).isoformat()
         cur = self.db.execute(
             "INSERT INTO positions(chat_id,market_id,outcome,entry_price,shares,stake,created_at) VALUES(?,?,?,?,?,?,?)",
-            (chat_id, market_id, outcome, price, shares, amount, (now or datetime.now(timezone.utc)).isoformat())
+            (chat_id, symbol, "BUY", price, quantity, amount, timestamp)
         )
+        self.db.execute("UPDATE accounts SET balance=balance-? WHERE chat_id=?", (amount, chat_id))
         self.db.commit()
-        return (f"🧪 صفقة افتراضية #{cur.lastrowid}\n{market_id} — {outcome}\n"
-                f"سعر الدخول: {price:.3f}\nالحصة: {shares:.2f}\nالمبلغ: {amount:.2f} وحدة افتراضية")
+        return (f"🧪 شراء افتراضي #{cur.lastrowid} — {symbol}\\n"
+                f"سعر Binance عند الدخول: {price:.10g} USDT\\n"
+                f"الكمية: {quantity:.10g} {symbol[:-4]}\\n"
+                f"القيمة: {amount:.2f} USDT افتراضية")
 
-    def portfolio(self, chat_id, now=None):
-        a = self._account(chat_id)
-        open_rows = self.db.execute(
+    def _open_positions(self, chat_id):
+        return self.db.execute(
             "SELECT * FROM positions WHERE chat_id=? AND status='OPEN'", (chat_id,)
         ).fetchall()
-        value = sum(r["shares"] * self._price(r["market_id"], r["outcome"], now) for r in open_rows)
-        unrealized = value - sum(r["stake"] for r in open_rows)
-        return (f"💼 المحفظة الافتراضية\nالرصيد النقدي: {a['balance']:.2f}\n"
-                f"قيمة المراكز: {value:.2f}\nالربح/الخسارة غير المحققة: {unrealized:+.2f}\n"
-                f"الإجمالي: {a['balance']+value:.2f}\n"
-                f"حد الصفقة: {a['risk_pct']:.1f}%\nالحالة: {'متوقفة' if a['paused'] else 'نشطة'}")
+
+    def portfolio(self, chat_id, now=None):
+        account = self._account(chat_id)
+        rows = self._open_positions(chat_id)
+        value = sum(row["shares"] * self._price(row["market_id"]) for row in rows)
+        unrealized = value - sum(row["stake"] for row in rows)
+        return (f"💼 المحفظة الافتراضية — أسعار Binance Spot\\nالرصيد النقدي: {account['balance']:.2f} USDT\\n"
+                f"قيمة المراكز: {value:.2f} USDT\\nالربح/الخسارة غير المحققة: {unrealized:+.2f} USDT\\n"
+                f"الإجمالي: {account['balance']+value:.2f} USDT\\n"
+                f"حد الصفقة: {account['risk_pct']:.1f}%\\nالحالة: {'متوقفة' if account['paused'] else 'نشطة'}")
 
     def trades(self, chat_id, now=None):
         rows = self.db.execute(
@@ -113,52 +84,47 @@ class PaperEngine:
         if not rows:
             return "لا توجد صفقات افتراضية مفتوحة."
         lines = []
-        for r in rows:
-            mark = self._price(r["market_id"], r["outcome"], now)
-            value = r["shares"] * mark
-            pnl = value - r["stake"]
+        for row in rows:
+            mark = self._price(row["market_id"])
+            value = row["shares"] * mark
+            pnl = value - row["stake"]
             lines.append(
-                f"#{r['id']} {r['market_id']} {r['outcome']} | دخول {r['entry_price']:.3f} | "
-                f"السعر الحالي {mark:.3f} | الحصة {r['shares']:.2f} | "
-                f"القيمة {value:.2f} | ربح/خسارة غير محققة {pnl:+.2f}"
+                f"#{row['id']} {row['market_id']} BUY | دخول {row['entry_price']:.10g} | "
+                f"السعر الحالي {mark:.10g} USDT | الكمية {row['shares']:.10g} | "
+                f"القيمة {value:.2f} USDT | ربح/خسارة غير محققة {pnl:+.2f} USDT"
             )
-        return "\n\n".join(lines)
+        return "\\n\\n".join(lines)
 
     def sell(self, chat_id, position_id, now=None):
-        r = self.db.execute(
+        row = self.db.execute(
             "SELECT * FROM positions WHERE id=? AND chat_id=? AND status='OPEN'",
             (position_id, chat_id)
         ).fetchone()
-        if not r:
+        if not row:
             raise KeyError("الصفقة غير موجودة أو مغلقة")
-        price = self._price(r["market_id"], r["outcome"], now)
-        proceeds = r["shares"] * price
-        pnl = proceeds - r["stake"]
+        price = self._price(row["market_id"])
+        proceeds = row["shares"] * price
+        pnl = proceeds - row["stake"]
         self.db.execute("UPDATE accounts SET balance=balance+? WHERE chat_id=?", (proceeds, chat_id))
         self.db.execute("UPDATE positions SET status='CLOSED',pnl=? WHERE id=?", (pnl, position_id))
         self.db.commit()
-        return (f"تم إغلاق الصفقة الافتراضية #{position_id}\nسعر الإغلاق: {price:.3f}\n"
-                f"العائد: {proceeds:.2f}\nالربح/الخسارة: {pnl:+.2f} وحدة افتراضية")
+        return (f"تم إغلاق الصفقة الافتراضية #{position_id}\\nسعر Binance عند الإغلاق: {price:.10g} USDT\\n"
+                f"العائد: {proceeds:.2f} USDT\\nالربح/الخسارة: {pnl:+.2f} USDT افتراضية")
 
     def performance(self, chat_id, now=None):
-        a = self._account(chat_id)
+        account = self._account(chat_id)
         closed = self.db.execute(
             "SELECT COUNT(*) n, COALESCE(SUM(pnl),0) pnl FROM positions "
             "WHERE chat_id=? AND status='CLOSED'", (chat_id,)
         ).fetchone()
-        open_rows = self.db.execute(
-            "SELECT * FROM positions WHERE chat_id=? AND status='OPEN'", (chat_id,)
-        ).fetchall()
-        unrealized = sum(
-            r["shares"] * self._price(r["market_id"], r["outcome"], now) - r["stake"]
-            for r in open_rows
-        )
-        return (f"📈 الأداء التجريبي\nالرصيد النقدي: {a['balance']:.2f}\n"
-                f"الصفقات المغلقة: {closed['n']}\n"
-                f"الربح/الخسارة المحققة: {closed['pnl']:+.2f}\n"
-                f"الصفقات المفتوحة: {len(open_rows)}\n"
-                f"الربح/الخسارة غير المحققة: {unrealized:+.2f}\n"
-                f"إجمالي الربح/الخسارة: {closed['pnl'] + unrealized:+.2f}")
+        rows = self._open_positions(chat_id)
+        unrealized = sum(row["shares"] * self._price(row["market_id"]) - row["stake"] for row in rows)
+        return (f"📈 الأداء التجريبي — أسعار Binance Spot\\nالرصيد النقدي: {account['balance']:.2f} USDT\\n"
+                f"الصفقات المغلقة: {closed['n']}\\n"
+                f"الربح/الخسارة المحققة: {closed['pnl']:+.2f} USDT\\n"
+                f"الصفقات المفتوحة: {len(rows)}\\n"
+                f"الربح/الخسارة غير المحققة: {unrealized:+.2f} USDT\\n"
+                f"إجمالي الربح/الخسارة: {closed['pnl'] + unrealized:+.2f} USDT")
 
     def set_risk(self, chat_id, pct):
         if not 0.1 <= pct <= 10:
