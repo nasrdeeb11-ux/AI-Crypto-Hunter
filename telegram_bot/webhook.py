@@ -28,7 +28,8 @@ def main():
 
     handlers = [
         ("start", bot.start), ("help", bot.help_cmd), ("myid", bot.myid),
-        ("cryptosignals", bot.crypto_signals), ("markets", bot.markets),
+        ("cryptosignals", bot.crypto_signals), ("autostart", bot.autostart),
+        ("autostop", bot.autostop), ("markets", bot.markets),
         ("signals", bot.signals), ("paperbuy", bot.paperbuy), ("portfolio", bot.portfolio),
         ("trades", bot.trades), ("sell", bot.sell), ("performance", bot.performance),
         ("risk", bot.risk), ("stop", bot.stop), ("resume", bot.resume),
