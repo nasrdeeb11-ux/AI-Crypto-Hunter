@@ -1,89 +1,165 @@
-"""Live public Binance Spot scanner; read-only, no order execution."""
+"""Read-only Binance Spot market scanner with liquidity ranking and ATR risk levels."""
 import json
+import urllib.parse
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor, as_completed
 
 BASE = "https://data-api.binance.vision/api/v3"
-SYMBOLS = [
-    "BTCUSDT", "ETHUSDT", "BNBUSDT", "SOLUSDT", "XRPUSDT",
-    "ADAUSDT", "DOGEUSDT", "TRXUSDT", "AVAXUSDT", "DOTUSDT",
-    "LINKUSDT", "SHIBUSDT", "LTCUSDT", "BCHUSDT", "UNIUSDT",
-    "NEARUSDT", "APTUSDT", "ICPUSDT", "ETCUSDT", "FILUSDT",
-    "ATOMUSDT", "ARBUSDT", "OPUSDT", "INJUSDT", "SUIUSDT",
-    "SEIUSDT", "TIAUSDT", "RENDERUSDT", "AAVEUSDT", "MKRUSDT",
-    "XLMUSDT", "HBARUSDT", "VETUSDT", "ALGOUSDT", "EOSUSDT",
-    "THETAUSDT", "GRTUSDT", "MANAUSDT", "SANDUSDT", "AXSUSDT",
-    "FLOWUSDT", "EGLDUSDT", "KAVAUSDT", "CRVUSDT", "COMPUSDT",
-    "SNXUSDT", "DYDXUSDT", "FETUSDT", "RUNEUSDT", "JUPUSDT",
-]
+QUOTE_ASSET = "USDT"
+MIN_QUOTE_VOLUME = 5_000_000.0
+UNIVERSE_LIMIT = 60
+MAX_WORKERS = 8
+INTERVAL = "1h"
+EXCLUDED_SUFFIXES = ("UPUSDT", "DOWNUSDT", "BULLUSDT", "BEARUSDT")
 
 
 def _get_json(path):
     request = urllib.request.Request(
         BASE + path,
-        headers={"Accept": "application/json", "User-Agent": "AI-Crypto-Hunter/1.0"},
+        headers={"Accept": "application/json", "User-Agent": "AI-Crypto-Hunter/2.0"},
     )
-    with urllib.request.urlopen(request, timeout=15) as response:
-        return json.loads(response.read().decode("utf-8"))
+    with urllib.request.urlopen(request, timeout=20) as response:
+        payload = json.loads(response.read().decode("utf-8"))
+    if isinstance(payload, dict) and payload.get("code") is not None:
+        raise RuntimeError(payload.get("msg", "Binance API error"))
+    return payload
 
 
 def _ema(values, period):
+    if len(values) < period:
+        raise ValueError("بيانات غير كافية لحساب EMA")
     alpha = 2.0 / (period + 1.0)
-    result = values[0]
-    for value in values[1:]:
+    result = sum(values[:period]) / period
+    for value in values[period:]:
         result = alpha * value + (1.0 - alpha) * result
     return result
 
 
 def _rsi(values, period=14):
-    changes = [b - a for a, b in zip(values, values[1:])][-period:]
-    gains = sum(x for x in changes if x > 0) / period
-    losses = -sum(x for x in changes if x < 0) / period
-    if losses == 0:
-        return 100.0
-    rs = gains / losses
+    if len(values) < period + 1:
+        raise ValueError("بيانات غير كافية لحساب RSI")
+    changes = [b - a for a, b in zip(values, values[1:])]
+    gains = [max(change, 0.0) for change in changes[:period]]
+    losses = [max(-change, 0.0) for change in changes[:period]]
+    avg_gain = sum(gains) / period
+    avg_loss = sum(losses) / period
+    for change in changes[period:]:
+        avg_gain = (avg_gain * (period - 1) + max(change, 0.0)) / period
+        avg_loss = (avg_loss * (period - 1) + max(-change, 0.0)) / period
+    if avg_loss == 0:
+        return 100.0 if avg_gain > 0 else 50.0
+    rs = avg_gain / avg_loss
     return 100.0 - (100.0 / (1.0 + rs))
 
 
-def scan_symbol(symbol):
-    candles = _get_json(
-        f"/klines?symbol={symbol}&interval=1h&limit=100"
-    )
+def _atr(candles, period=14):
+    if len(candles) < period + 1:
+        raise ValueError("بيانات غير كافية لحساب ATR")
+    true_ranges = []
+    previous_close = float(candles[0][4])
+    for candle in candles[1:]:
+        high, low, close = float(candle[2]), float(candle[3]), float(candle[4])
+        true_ranges.append(max(high - low, abs(high - previous_close), abs(low - previous_close)))
+        previous_close = close
+    return sum(true_ranges[-period:]) / period
+
+
+def discover_symbols(limit=UNIVERSE_LIMIT, min_quote_volume=MIN_QUOTE_VOLUME):
+    """Discover active USDT spot pairs and rank them by 24h quote volume."""
+    exchange_info = _get_json("/exchangeInfo")
+    tickers = _get_json("/ticker/24hr")
+    volume_by_symbol = {
+        row["symbol"]: float(row.get("quoteVolume", 0.0))
+        for row in tickers if row.get("symbol")
+    }
+    eligible = []
+    for item in exchange_info.get("symbols", []):
+        symbol = item.get("symbol", "")
+        if (
+            item.get("status") == "TRADING"
+            and item.get("quoteAsset") == QUOTE_ASSET
+            and item.get("isSpotTradingAllowed", False)
+            and not any(symbol.endswith(suffix) for suffix in EXCLUDED_SUFFIXES)
+        ):
+            volume = volume_by_symbol.get(symbol, 0.0)
+            if volume >= min_quote_volume:
+                eligible.append((symbol, volume))
+    eligible.sort(key=lambda pair: pair[1], reverse=True)
+    return eligible[:limit]
+
+
+def scan_symbol(symbol, quote_volume=0.0):
+    query = urllib.parse.urlencode({"symbol": symbol, "interval": INTERVAL, "limit": 100})
+    candles = _get_json("/klines?" + query)
+    # Ignore the currently forming candle; use closed candles only.
+    candles = candles[:-1]
+    if len(candles) < 30:
+        raise ValueError("بيانات شموع مغلقة غير كافية")
     closes = [float(candle[4]) for candle in candles]
-    if len(closes) < 22:
-        raise ValueError("بيانات غير كافية")
-    ema9 = _ema(closes, 9)
-    ema21 = _ema(closes, 21)
+    volumes = [float(candle[5]) for candle in candles]
+    price = closes[-1]
+    ema9, ema21 = _ema(closes, 9), _ema(closes, 21)
     rsi = _rsi(closes, 14)
-    if ema9 > ema21 and 50.0 <= rsi <= 68.0:
+    atr = _atr(candles, 14)
+    avg_volume = sum(volumes[-21:-1]) / 20.0
+    volume_ratio = volumes[-1] / avg_volume if avg_volume > 0 else 0.0
+    trend_pct = ((ema9 - ema21) / price) * 100.0 if price else 0.0
+
+    # Transparent heuristic score, not a machine-learning prediction.
+    trend_score = min(abs(trend_pct) / 0.35, 1.0) * 40.0
+    rsi_score = max(0.0, 1.0 - abs(rsi - 59.0) / 22.0) * 35.0
+    volume_score = min(volume_ratio / 1.8, 1.0) * 25.0
+    score = round(trend_score + rsi_score + volume_score, 1)
+
+    if ema9 > ema21 and 50.0 <= rsi <= 68.0 and score >= 55.0:
         signal = "شراء محتمل"
-    elif ema9 < ema21 and 32.0 <= rsi <= 50.0:
+        stop_loss = price - (1.5 * atr)
+        target = price + (2.0 * atr)
+    elif ema9 < ema21 and 32.0 <= rsi <= 50.0 and score >= 55.0:
         signal = "بيع محتمل"
+        stop_loss = price + (1.5 * atr)
+        target = price - (2.0 * atr)
     else:
         signal = "انتظار"
+        stop_loss = target = None
+
     return {
-        "symbol": symbol,
-        "price": closes[-1],
-        "ema9": ema9,
-        "ema21": ema21,
-        "rsi": rsi,
-        "signal": signal,
+        "symbol": symbol, "price": price, "ema9": ema9, "ema21": ema21,
+        "rsi": rsi, "atr": atr, "volume_ratio": volume_ratio,
+        "quote_volume": quote_volume, "trend_pct": trend_pct,
+        "score": score, "signal": signal, "stop_loss": stop_loss,
+        "target": target, "interval": INTERVAL,
     }
 
 
-def scan_market(symbols=None, max_workers=8):
-    symbols = symbols or SYMBOLS
-    results, errors = [], []
+def scan_market(symbols=None, max_workers=MAX_WORKERS):
+    errors = []
+    if symbols is None:
+        try:
+            universe = discover_symbols()
+            symbols = [symbol for symbol, _ in universe]
+            volumes = dict(universe)
+        except Exception as exc:
+            return [], [("Binance universe", str(exc))]
+    else:
+        symbols = list(symbols)
+        volumes = {}
+
+    results = []
     with ThreadPoolExecutor(max_workers=max_workers) as pool:
-        futures = {pool.submit(scan_symbol, symbol): symbol for symbol in symbols}
+        futures = {
+            pool.submit(scan_symbol, symbol, volumes.get(symbol, 0.0)): symbol
+            for symbol in symbols
+        }
         for future in as_completed(futures):
             symbol = futures[future]
             try:
                 results.append(future.result())
             except Exception as exc:
                 errors.append((symbol, str(exc)))
-    order = {"شراء محتمل": 0, "بيع محتمل": 1, "انتظار": 2}
-    results.sort(key=lambda row: (order[row["signal"]], row["symbol"]))
+
+    priority = {"شراء محتمل": 0, "بيع محتمل": 1, "انتظار": 2}
+    results.sort(key=lambda row: (priority[row["signal"]], -row["score"], -row["quote_volume"]))
     return results, errors
 
 
@@ -91,22 +167,32 @@ def format_report(results, errors):
     buys = [row for row in results if row["signal"] == "شراء محتمل"]
     sells = [row for row in results if row["signal"] == "بيع محتمل"]
     lines = [
-        "🛰️ AI CRYPTO HUNTER — فحص Binance Spot",
-        "الإطار: ساعة واحدة | EMA 9/21 | RSI 14",
-        f"تم تحليل {len(results)} من {len(results) + len(errors)} زوجاً",
-        f"🟢 شراء محتمل: {len(buys)} | 🔴 بيع محتمل: {len(sells)}",
+        "🛰️ AI CRYPTO HUNTER — Binance Spot",
+        "الفترة: شمعة ساعة مغلقة | EMA 9/21 | RSI 14 | ATR 14",
+        f"تحليل ناجح: {len(results)} | تعذر: {len(errors)}",
+        f"🟢 شراء محتمل: {len(buys)} | 🔴 ضغط هابط: {len(sells)}",
+        "الترتيب حسب درجة فنية وسيولة 24 ساعة:",
         "",
     ]
-    selected = (buys + sells)[:12]
-    if not selected:
-        lines.append("لا توجد إشارات شراء أو بيع وفق شروط المؤشرات الحالية.")
-    for row in selected:
+    candidates = sorted(
+        buys + sells,
+        key=lambda row: (row["score"], row["quote_volume"]),
+        reverse=True,
+    )[:10]
+    if not candidates:
+        lines.append("لا توجد فرص تستوفي شروط الفحص حالياً. لا تدخل صفقة لمجرد وجود حركة.")
+    for index, row in enumerate(candidates, 1):
+        icon = "🟢" if row["signal"] == "شراء محتمل" else "🔴"
         lines.append(
-            f"{'🟢' if row['signal'] == 'شراء محتمل' else '🔴'} {row['symbol']} — {row['signal']}\n"
-            f"السعر: {row['price']:.8g} USDT | RSI: {row['rsi']:.1f}\n"
-            f"EMA9: {row['ema9']:.8g} | EMA21: {row['ema21']:.8g}"
+            f"{index}) {icon} {row['symbol']} — {row['signal']} | الدرجة {row['score']:.0f}/100\n"
+            f"السعر: {row['price']:.8g} USDT | RSI: {row['rsi']:.1f} | حجم التداول: {row['volume_ratio']:.2f}x\n"
+            f"EMA9: {row['ema9']:.8g} | EMA21: {row['ema21']:.8g}\n"
+            f"وقف خسارة تعليمي: {row['stop_loss']:.8g} | هدف تعليمي: {row['target']:.8g}"
         )
     if errors:
-        lines.append(f"\nتعذر تحليل {len(errors)} زوجاً بسبب أخطاء اتصال أو بيانات.")
-    lines.append("\nتنبيه: بيانات عامة ومؤشرات تعليمية؛ ليست توصية ولا تنفذ صفقات.")
+        lines.append(f"\nملاحظة: تعذر تحليل {len(errors)} زوجاً؛ قد تكون هناك قيود اتصال أو بيانات.")
+    lines.append(
+        "\nالدرجة قواعد فنية وليست ذكاءً اصطناعياً تنبؤياً. المستويات تقديرية من ATR، "
+        "وليست أوامر تداول. لا ينفذ البوت أي صفقة."
+    )
     return "\n".join(lines)
