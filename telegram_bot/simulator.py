@@ -56,9 +56,9 @@ class PaperEngine:
         )
         self.db.execute("UPDATE accounts SET balance=balance-? WHERE chat_id=?", (amount, chat_id))
         self.db.commit()
-        return (f"🧪 شراء افتراضي #{cur.lastrowid} — {symbol}\\n"
-                f"سعر Binance عند الدخول: {price:.10g} USDT\\n"
-                f"الكمية: {quantity:.10g} {symbol[:-4]}\\n"
+        return (f"🧪 شراء افتراضي #{cur.lastrowid} — {symbol}\n"
+                f"سعر Binance عند الدخول: {price:.10g} USDT\n"
+                f"الكمية: {quantity:.10g} {symbol[:-4]}\n"
                 f"القيمة: {amount:.2f} USDT افتراضية")
 
     def _open_positions(self, chat_id):
@@ -71,10 +71,10 @@ class PaperEngine:
         rows = self._open_positions(chat_id)
         value = sum(row["shares"] * self._price(row["market_id"]) for row in rows)
         unrealized = value - sum(row["stake"] for row in rows)
-        return (f"💼 المحفظة الافتراضية — أسعار Binance Spot\\nالرصيد النقدي: {account['balance']:.2f} USDT\\n"
-                f"قيمة المراكز: {value:.2f} USDT\\nالربح/الخسارة غير المحققة: {unrealized:+.2f} USDT\\n"
-                f"الإجمالي: {account['balance']+value:.2f} USDT\\n"
-                f"حد الصفقة: {account['risk_pct']:.1f}%\\nالحالة: {'متوقفة' if account['paused'] else 'نشطة'}")
+        return (f"💼 المحفظة الافتراضية — أسعار Binance Spot\nالرصيد النقدي: {account['balance']:.2f} USDT\n"
+                f"قيمة المراكز: {value:.2f} USDT\nالربح/الخسارة غير المحققة: {unrealized:+.2f} USDT\n"
+                f"الإجمالي: {account['balance']+value:.2f} USDT\n"
+                f"حد الصفقة: {account['risk_pct']:.1f}%\nالحالة: {'متوقفة' if account['paused'] else 'نشطة'}")
 
     def trades(self, chat_id, now=None):
         rows = self.db.execute(
@@ -93,7 +93,7 @@ class PaperEngine:
                 f"السعر الحالي {mark:.10g} USDT | الكمية {row['shares']:.10g} | "
                 f"القيمة {value:.2f} USDT | ربح/خسارة غير محققة {pnl:+.2f} USDT"
             )
-        return "\\n\\n".join(lines)
+        return "\n\n".join(lines)
 
     def sell(self, chat_id, position_id, now=None):
         row = self.db.execute(
@@ -108,8 +108,8 @@ class PaperEngine:
         self.db.execute("UPDATE accounts SET balance=balance+? WHERE chat_id=?", (proceeds, chat_id))
         self.db.execute("UPDATE positions SET status='CLOSED',pnl=? WHERE id=?", (pnl, position_id))
         self.db.commit()
-        return (f"تم إغلاق الصفقة الافتراضية #{position_id}\\nسعر Binance عند الإغلاق: {price:.10g} USDT\\n"
-                f"العائد: {proceeds:.2f} USDT\\nالربح/الخسارة: {pnl:+.2f} USDT افتراضية")
+        return (f"تم إغلاق الصفقة الافتراضية #{position_id}\nسعر Binance عند الإغلاق: {price:.10g} USDT\n"
+                f"العائد: {proceeds:.2f} USDT\nالربح/الخسارة: {pnl:+.2f} USDT افتراضية")
 
     def performance(self, chat_id, now=None):
         account = self._account(chat_id)
@@ -119,11 +119,11 @@ class PaperEngine:
         ).fetchone()
         rows = self._open_positions(chat_id)
         unrealized = sum(row["shares"] * self._price(row["market_id"]) - row["stake"] for row in rows)
-        return (f"📈 الأداء التجريبي — أسعار Binance Spot\\nالرصيد النقدي: {account['balance']:.2f} USDT\\n"
-                f"الصفقات المغلقة: {closed['n']}\\n"
-                f"الربح/الخسارة المحققة: {closed['pnl']:+.2f} USDT\\n"
-                f"الصفقات المفتوحة: {len(rows)}\\n"
-                f"الربح/الخسارة غير المحققة: {unrealized:+.2f} USDT\\n"
+        return (f"📈 الأداء التجريبي — أسعار Binance Spot\nالرصيد النقدي: {account['balance']:.2f} USDT\n"
+                f"الصفقات المغلقة: {closed['n']}\n"
+                f"الربح/الخسارة المحققة: {closed['pnl']:+.2f} USDT\n"
+                f"الصفقات المفتوحة: {len(rows)}\n"
+                f"الربح/الخسارة غير المحققة: {unrealized:+.2f} USDT\n"
                 f"إجمالي الربح/الخسارة: {closed['pnl'] + unrealized:+.2f} USDT")
 
     def set_risk(self, chat_id, pct):
