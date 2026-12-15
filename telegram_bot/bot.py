@@ -89,7 +89,7 @@ async def signals(update: Update, context: ContextTypes.DEFAULT_TYPE):
 async def paperbuy(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if not await guard(update): return
     if len(context.args) != 3:
-        await update.message.reply_text("الصيغة: /paperbuy DEMO1 YES 20")
+        await update.message.reply_text("الصيغة: /paperbuy DEMO01 YES 20")
         return
     market_id, outcome, raw_amount = context.args
     try:
