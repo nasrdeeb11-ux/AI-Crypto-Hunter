@@ -1,8 +1,11 @@
 import logging
 import os
 
+import telegram.ext._updater as ptb_updater
+import tornado.web
 from telegram import Update
 from telegram.ext import Application, CommandHandler
+from telegram.ext._utils.webhookhandler import WebhookAppClass
 
 import bot
 
@@ -14,6 +17,28 @@ WEBHOOK_SECRET = os.getenv("WEBHOOK_SECRET", "").strip()
 BASE_URL = os.getenv("RENDER_EXTERNAL_URL", "").rstrip("/")
 PORT = int(os.getenv("PORT", "10000"))
 WEBHOOK_PATH = "telegram"
+
+
+class HealthHandler(tornado.web.RequestHandler):
+    """Simple public health check for hosting monitors."""
+
+    def get(self):
+        self.set_header("Content-Type", "text/plain; charset=utf-8")
+        self.set_header("Cache-Control", "no-store")
+        self.write("ok")
+
+
+class HealthWebhookApp(WebhookAppClass):
+    """Keep PTB's secure Telegram route and add a separate health route."""
+
+    def __init__(self, webhook_path, bot, update_queue, secret_token=None):
+        super().__init__(webhook_path, bot, update_queue, secret_token)
+        self.add_handlers(r".*$", [(r"/health/?", HealthHandler)])
+
+
+# PTB's run_webhook creates its Tornado app through this module-level class.
+# Extend that app so both /telegram and /health share Render's assigned port.
+ptb_updater.WebhookAppClass = HealthWebhookApp
 
 
 def main():
@@ -40,6 +65,7 @@ def main():
 
     webhook_url = f"{BASE_URL}/{WEBHOOK_PATH}"
     log.info("Starting Telegram webhook server at %s", webhook_url)
+    log.info("Health check available at %s/health", BASE_URL)
     app.run_webhook(
         listen="0.0.0.0",
         port=PORT,
