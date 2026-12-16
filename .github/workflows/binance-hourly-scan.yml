@@ -1,0 +1,74 @@
+name: Hourly Binance Spot scan
+
+on:
+  schedule:
+    # GitHub Actions uses UTC; run a little after the hour to avoid the busiest minute.
+    - cron: "13 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: hourly-binance-spot-scan
+  cancel-in-progress: false
+
+jobs:
+  scan-and-notify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Scan closed 1-hour Binance candles and notify Telegram
+        working-directory: telegram_bot
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          ADMIN_CHAT_ID: ${{ secrets.ADMIN_CHAT_ID }}
+        run: |
+          python - <<'PY'
+          import json
+          import os
+          import urllib.parse
+          import urllib.request
+
+          from crypto_scanner import scan_market, format_report
+
+          token = os.environ.get("TELEGRAM_BOT_TOKEN", "").strip()
+          chat_id = os.environ.get("ADMIN_CHAT_ID", "").strip()
+          if not token or not chat_id:
+              raise SystemExit(
+                  "Missing GitHub Actions secrets: TELEGRAM_BOT_TOKEN and/or ADMIN_CHAT_ID"
+              )
+
+          results, errors = scan_market()
+          message = format_report(results, errors)
+          if len(message) > 3900:
+              message = message[:3850] + "\n\nتم اختصار التقرير لتوافق حد Telegram."
+
+          payload = urllib.parse.urlencode({
+              "chat_id": chat_id,
+              "text": message,
+              "disable_web_page_preview": "true",
+          }).encode("utf-8")
+          request = urllib.request.Request(
+              f"https://api.telegram.org/bot{token}/sendMessage",
+              data=payload,
+              headers={"Content-Type": "application/x-www-form-urlencoded"},
+              method="POST",
+          )
+          with urllib.request.urlopen(request, timeout=30) as response:
+              result = json.loads(response.read().decode("utf-8"))
+          if not result.get("ok"):
+              raise RuntimeError("Telegram rejected the notification.")
+          print(
+              f"Scan completed: {len(results)} pairs analyzed; "
+              f"{len(errors)} analysis errors; Telegram notification sent."
+          )
+          PY
