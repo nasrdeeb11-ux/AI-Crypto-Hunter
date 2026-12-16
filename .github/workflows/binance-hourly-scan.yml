@@ -50,7 +50,7 @@ jobs:
           results, errors = scan_market()
           message = format_report(results, errors)
           if len(message) > 3900:
-              message = message[:3850] + "\\n\\nتم اختصار التقرير لتوافق حد Telegram."
+              message = message[:3850] + "\n\nتم اختصار التقرير لتوافق حد Telegram."
 
           payload = urllib.parse.urlencode({
               "chat_id": chat_id,
