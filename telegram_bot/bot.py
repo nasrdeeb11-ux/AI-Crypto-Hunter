@@ -59,6 +59,9 @@ def section_page(section):
     rows = [[InlineKeyboardButton("▶️ " + action_label, callback_data=action)]]
     if section == "alerts":
         rows.append([InlineKeyboardButton("⏹ إيقاف التنبيهات", callback_data="cmd:autostop")])
+    if section == "portfolio":
+        rows.append([InlineKeyboardButton("💰 تحويل نصف الرصيد المتاح للاحتياطي", callback_data="wallet:half")])
+        rows.append([InlineKeyboardButton("✍️ تحويل مبلغ أحدده", callback_data="wallet:custom")])
     rows.append([InlineKeyboardButton("⬅️ القائمة الرئيسية", callback_data="menu:home")])
     return title + "\n\n" + description + "\n\nالحالة: تداول تجريبي فقط.", InlineKeyboardMarkup(rows)
 
@@ -89,6 +92,26 @@ async def button_router(update: Update, context: ContextTypes.DEFAULT_TYPE):
         return
     if data == "menu:backtest":
         await query.message.reply_text("اختر اختباراً تاريخياً:", reply_markup=backtest_menu())
+        return
+    if data == "wallet:half":
+        try:
+            balance = engine.portfolio_balance(update.effective_chat.id)
+            result = engine.withdraw_to_reserved_wallet(update.effective_chat.id, balance / 2)
+            await query.message.reply_text(
+                f"✅ تم التحويل الدفتري التجريبي: {result['withdrawn']:.2f} USDT\n"
+                f"رصيد التداول المتبقي: {result['trading_balance']:.2f} USDT\n"
+                f"المحفظة الاحتياطية: {result['wallet_balance']:.2f} USDT\n"
+                "لم يتم إيقاف التداول أو تغيير حالة المحاكاة."
+            )
+        except ValueError as exc:
+            await query.message.reply_text(str(exc))
+        return
+    if data == "wallet:custom":
+        await query.message.reply_text(
+            "لتحديد المبلغ يدوياً أرسل: /withdraw 5\n"
+            "مثال: /withdraw 5 يحوّل 5 USDT افتراضية إلى المحفظة الاحتياطية. "
+            "لا يتوقف الفحص أو التداول التجريبي."
+        )
         return
     if data.startswith("run:backtest:"):
         context._args = data.split(":")[2:]
@@ -356,7 +379,32 @@ async def paperbuy(update: Update, context: ContextTypes.DEFAULT_TYPE):
 async def portfolio(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if not await guard(update):
         return
-    await update.message.reply_text(engine.portfolio(update.effective_chat.id))
+    keyboard = InlineKeyboardMarkup([
+        [InlineKeyboardButton("💰 تحويل نصف الرصيد المتاح", callback_data="wallet:half")],
+        [InlineKeyboardButton("✍️ تحديد مبلغ التحويل", callback_data="wallet:custom")],
+        [InlineKeyboardButton("⬅️ القائمة الرئيسية", callback_data="menu:home")],
+    ])
+    await update.effective_message.reply_text(
+        engine.portfolio(update.effective_chat.id), reply_markup=keyboard
+    )
+
+
+async def withdraw(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    if not await guard(update):
+        return
+    if len(context.args) != 1:
+        await update.effective_message.reply_text("الصيغة: /withdraw 5 — مبلغ افتراضي بعملة USDT.")
+        return
+    try:
+        result = engine.withdraw_to_reserved_wallet(update.effective_chat.id, float(context.args[0]))
+        await update.effective_message.reply_text(
+            f"✅ تم التحويل الدفتري التجريبي: {result['withdrawn']:.2f} USDT\n"
+            f"رصيد التداول المتبقي: {result['trading_balance']:.2f} USDT\n"
+            f"المحفظة الاحتياطية: {result['wallet_balance']:.2f} USDT\n"
+            "استمر الفحص والتداول التجريبي دون إيقاف."
+        )
+    except (ValueError, TypeError) as exc:
+        await update.effective_message.reply_text(f"تعذر التحويل: {exc}")
 
 
 async def trades(update: Update, context: ContextTypes.DEFAULT_TYPE):
@@ -427,7 +475,7 @@ def main():
         ("cryptosignals", crypto_signals), ("radar", radar), ("backtest", backtest), ("quantbacktest", quantbacktest),
         ("autostart", autostart), ("autostop", autostop), ("markets", markets), ("orderflow", orderflow),
         ("signals", signals), ("paperbuy", paperbuy), ("portfolio", portfolio),
-        ("trades", trades), ("sell", sell), ("performance", performance),
+        ("trades", trades), ("sell", sell), ("performance", performance), ("withdraw", withdraw),
         ("risk", risk), ("stop", stop), ("resume", resume), ("resetdemo", resetdemo)
     ]:
         app.add_handler(CommandHandler(command, handler))
