@@ -13,6 +13,10 @@ class TelegramMenuTests(unittest.TestCase):
             "page:alerts",
         }
         self.assertTrue(expected.issubset(set(callbacks)))
+        portfolio_page = bot.section_page("portfolio")[1].inline_keyboard
+        portfolio_callbacks = [button.callback_data for row in portfolio_page for button in row]
+        self.assertIn("wallet:half", portfolio_callbacks)
+        self.assertIn("wallet:custom", portfolio_callbacks)
 
     def test_each_detail_page_has_action_and_home_navigation(self):
         for section in bot.SECTION_PAGES:
