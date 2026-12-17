@@ -88,10 +88,11 @@ class ManualWithdrawal:
 
 
 def withdraw_to_wallet(trading_balance, wallet_balance, amount, locked_amount=0.0):
-    """Move a user-selected amount from paper trading balance to reserved wallet.
+    """Move funds to the reserved wallet without pausing paper trading.
 
-    Cannot withdraw funds locked in an open paper position or more than the
-    available trading balance. This is an internal paper ledger transfer only.
+    This updates ledger balances only; it does not change the trading engine
+    running state, open positions, or next-stake calculation. Funds locked in
+    open paper positions cannot be withdrawn.
     """
     trading = float(trading_balance)
     wallet = float(wallet_balance)
