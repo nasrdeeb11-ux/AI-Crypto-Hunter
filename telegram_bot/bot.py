@@ -29,7 +29,7 @@ def main_menu():
          InlineKeyboardButton("🌊 تدفق الأوامر  »", callback_data="page:orderflow")],
         [InlineKeyboardButton("🧪 الاختبارات  »", callback_data="page:backtest"),
          InlineKeyboardButton("⚖️ الاختبار الكمي  »", callback_data="page:quant")],
-        [InlineKeyboardButton("💼 المحفظة  »", callback_data="page:portfolio"),
+        [InlineKeyboardButton("🤖 التداول الآلي  »", callback_data="page:portfolio"),
          InlineKeyboardButton("📈 الأداء  »", callback_data="page:performance")],
         [InlineKeyboardButton("📂 الصفقات  »", callback_data="page:trades"),
          InlineKeyboardButton("🔔 التنبيهات  »", callback_data="page:alerts")],
@@ -44,7 +44,7 @@ SECTION_PAGES = {
     "orderflow": ("🌊 تدفق الأوامر", "تحليل دفتر الأوامر والصفقات العامة لتقدير ضغط الشراء والبيع. المؤشرات تقريبية وليست Bookmap الأصلي.", "cmd:orderflow", "تحليل BTCUSDT"),
     "backtest": ("🧪 الاختبارات التاريخية", "اختبار الاستراتيجيات على بيانات تاريخية مع مقارنة النتائج.", "menu:backtest", "اختيار الاختبار"),
     "quant": ("⚖️ الاختبار الكمي", "مقارنة استراتيجيات الاتجاه مع محاكاة سلم UP/DOWN. محاكاة فقط.", "cmd:quantbacktest", "تشغيل المقارنة"),
-    "portfolio": ("💼 المحفظة التجريبية", "عرض الرصيد الافتراضي والصفقات المفتوحة وقيمة المحفظة.", "cmd:portfolio", "عرض المحفظة"),
+    "portfolio": ("🤖 التداول الآلي — تجريبي", "لوحة التداول التجريبي وإدارة رصيد التداول والمحفظة الاحتياطية. لا ينفذ حالياً أوامر شراء أو بيع آلية.", "cmd:portfolio", "عرض لوحة التداول"),
     "performance": ("📈 الأداء", "عرض ملخص الأداء والنتائج المسجلة للمحاكاة.", "cmd:performance", "عرض الأداء"),
     "trades": ("📂 سجل الصفقات", "عرض الصفقات الافتراضية المفتوحة والسابقة ونتائجها.", "cmd:trades", "عرض الصفقات"),
     "alerts": ("🔔 التنبيهات", "إدارة الفحص الدوري للسوق. التنبيهات لا تنفذ صفقات حقيقية.", "cmd:autostart", "تشغيل الفحص الدوري"),
@@ -83,7 +83,7 @@ async def button_router(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if not await guard(update):
         return
     if data == "menu:home":
-        await query.message.reply_text("🤖 القائمة الرئيسية — تداول تجريبي فقط.", reply_markup=main_menu())
+        await query.message.reply_text("🤖 التداول الآلي — القائمة الرئيسية (وضع تجريبي فقط).", reply_markup=main_menu())
         return
     if data.startswith("page:"):
         page = section_page(data.split(":", 1)[1])
@@ -147,7 +147,7 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if not await guard(update):
         return
     await update.effective_message.reply_text(
-        "🤖 AI CRYPTO HUNTER V2\nاختر الخدمة من القائمة. التداول التجريبي فقط؛ لا توجد أوامر تداول حقيقية.",
+        "🤖 AI CRYPTO HUNTER V2\nلوحة التداول الآلي — اختر الخدمة من القائمة. الوضع تجريبي فقط؛ لا توجد أوامر تداول حقيقية.",
         reply_markup=main_menu()
     )
 
