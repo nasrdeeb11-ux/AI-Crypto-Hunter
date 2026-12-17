@@ -291,7 +291,9 @@ class PaperEngine:
 
     def enabled_auto_accounts(self):
         return [int(row["chat_id"]) for row in self.db.execute(
-            "SELECT chat_id FROM accounts WHERE auto_enabled=1"
+            "SELECT DISTINCT a.chat_id FROM accounts a LEFT JOIN positions p "
+            "ON p.chat_id=a.chat_id AND p.status='OPEN' AND p.is_auto=1 "
+            "WHERE a.auto_enabled=1 OR p.id IS NOT NULL"
         ).fetchall()]
 
     def auto_cycle(self, chat_id):
@@ -299,8 +301,6 @@ class PaperEngine:
         from crypto_scanner import scan_market, get_spot_price
 
         account = self._account(chat_id)
-        if not account["auto_enabled"]:
-            return []
         events = []
         open_auto = self.db.execute(
             "SELECT * FROM positions WHERE chat_id=? AND status='OPEN' AND is_auto=1",
@@ -323,7 +323,7 @@ class PaperEngine:
                 events.append(f"🛡️ إغلاق آلي افتراضي #{position['id']} ({reason}).\n{result}")
 
         account = self._account(chat_id)
-        if account["paused"]:
+        if not account["auto_enabled"] or account["paused"]:
             return events
 
         current = self.db.execute(
@@ -380,8 +380,6 @@ class PaperEngine:
                 continue
         if not candidates and errors:
             events.append(f"تعذر تحليل {len(errors)} زوجاً في هذه الدورة؛ لم تُفتح صفقات جديدة.")
-        elif not events and not candidates:
-            events.append("اكتمل الفحص: لا توجد فرصة شراء تستوفي شروط الدخول حالياً.")
         return events
 
     def set_paused(self, chat_id, paused):
