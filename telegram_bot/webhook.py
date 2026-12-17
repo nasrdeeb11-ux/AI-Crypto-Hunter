@@ -43,7 +43,7 @@ def validate_webapp_init_data(init_data):
     received_hash = fields.pop("hash", "")
     if not received_hash:
         raise ValueError("بيانات جلسة Telegram غير مكتملة.")
-    check_string = "\\n".join(f"{key}={fields[key]}" for key in sorted(fields))
+    check_string = "\n".join(f"{key}={fields[key]}" for key in sorted(fields))
     secret_key = hmac.new(b"WebAppData", TOKEN.encode(), hashlib.sha256).digest()
     expected_hash = hmac.new(secret_key, check_string.encode(), hashlib.sha256).hexdigest()
     if not hmac.compare_digest(expected_hash, received_hash):
