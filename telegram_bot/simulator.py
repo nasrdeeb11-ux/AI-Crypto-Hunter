@@ -367,6 +367,10 @@ class PaperEngine:
         )
         # Rotate one profitable automatic position into an exceptional new signal.
         # The score is a technical heuristic, not a probability or a profit guarantee.
+        open_auto = self.db.execute(
+            "SELECT * FROM positions WHERE chat_id=? AND status='OPEN' AND is_auto=1",
+            (chat_id,)
+        ).fetchall()
         best_candidate = candidates[0] if candidates else None
         if best_candidate and float(best_candidate.get("score", 0)) >= 98:
             next_symbol = str(best_candidate["symbol"]).upper()
