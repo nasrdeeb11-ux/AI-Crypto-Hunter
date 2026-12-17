@@ -284,6 +284,106 @@ class PaperEngine:
         self.db.commit()
         return f"تم ضبط الحد الأقصى للصفقة الافتراضية على {pct:.1f}%."
 
+    def set_auto_enabled(self, chat_id, enabled):
+        self._account(chat_id)
+        self.db.execute("UPDATE accounts SET auto_enabled=? WHERE chat_id=?", (int(bool(enabled)), chat_id))
+        self.db.commit()
+
+    def enabled_auto_accounts(self):
+        return [int(row["chat_id"]) for row in self.db.execute(
+            "SELECT chat_id FROM accounts WHERE auto_enabled=1"
+        ).fetchall()]
+
+    def auto_cycle(self, chat_id):
+        """One paper-only scan/manage cycle. Existing positions stay protected while paused."""
+        from crypto_scanner import scan_market, get_spot_price
+
+        account = self._account(chat_id)
+        if not account["auto_enabled"]:
+            return []
+        events = []
+        open_auto = self.db.execute(
+            "SELECT * FROM positions WHERE chat_id=? AND status='OPEN' AND is_auto=1",
+            (chat_id,)
+        ).fetchall()
+
+        # Manage protective exits before checking the pause flag.
+        for position in open_auto:
+            try:
+                price = get_spot_price(position["market_id"])
+            except Exception:
+                continue
+            stop = position["stop_loss"]
+            target = position["take_profit"]
+            reason = "وقف الخسارة" if stop is not None and price <= stop else (
+                "هدف الربح" if target is not None and price >= target else None
+            )
+            if reason:
+                result = self.sell(chat_id, int(position["id"]))
+                events.append(f"🛡️ إغلاق آلي افتراضي #{position['id']} ({reason}).\n{result}")
+
+        account = self._account(chat_id)
+        if account["paused"]:
+            return events
+
+        current = self.db.execute(
+            "SELECT market_id FROM positions WHERE chat_id=? AND status='OPEN'",
+            (chat_id,)
+        ).fetchall()
+        open_symbols = {row["market_id"] for row in current}
+        if len(current) >= 3:
+            return events
+
+        results, errors = scan_market()
+        candidates = sorted(
+            (row for row in results
+             if row.get("signal") == "شراء محتمل"
+             and float(row.get("score", 0)) >= 75
+             and float(row.get("quote_volume", 0)) >= 5_000_000
+             and row.get("stop_loss") is not None
+             and len(row.get("targets", [])) >= 2),
+            key=lambda row: (float(row.get("score", 0)), float(row.get("quote_volume", 0))),
+            reverse=True
+        )
+        for candidate in candidates:
+            if len(open_symbols) >= 3:
+                break
+            symbol = str(candidate["symbol"]).upper()
+            if symbol in open_symbols:
+                continue
+            balance = self.portfolio_balance(chat_id)
+            stake = round(min(balance * 0.02, 20.0), 8)
+            if stake <= 0 or stake > balance * float(account["risk_pct"]) / 100:
+                break
+            try:
+                message = self.buy(chat_id, symbol, "BUY", stake)
+                row = self.db.execute(
+                    "SELECT id FROM positions WHERE chat_id=? AND market_id=? AND status='OPEN' "
+                    "ORDER BY id DESC LIMIT 1", (chat_id, symbol)
+                ).fetchone()
+                if row:
+                    self.db.execute(
+                        "UPDATE positions SET stop_loss=?,take_profit=?,is_auto=1 WHERE id=?",
+                        (float(candidate["stop_loss"]), float(candidate["targets"][1]), int(row["id"]))
+                    )
+                    self.db.commit()
+                    open_symbols.add(symbol)
+                    events.append(
+                        f"🤖 فتح آلي افتراضي #{row['id']} — {symbol}\n"
+                        f"الدرجة الفنية: {float(candidate['score']):.1f}/100\n"
+                        f"حجم الصفقة: {stake:.2f} USDT افتراضية\n"
+                        f"وقف الخسارة: {float(candidate['stop_loss']):.8g}\n"
+                        f"هدف الربح: {float(candidate['targets'][1]):.8g}\n{message}"
+                    )
+            except Exception:
+                # A single unavailable market must not interrupt the remaining cycle.
+                continue
+        if not candidates and errors:
+            events.append(f"تعذر تحليل {len(errors)} زوجاً في هذه الدورة؛ لم تُفتح صفقات جديدة.")
+        elif not events and not candidates:
+            events.append("اكتمل الفحص: لا توجد فرصة شراء تستوفي شروط الدخول حالياً.")
+        return events
+
     def set_paused(self, chat_id, paused):
         self._account(chat_id)
         self.db.execute("UPDATE accounts SET paused=? WHERE chat_id=?", (int(paused), chat_id))
