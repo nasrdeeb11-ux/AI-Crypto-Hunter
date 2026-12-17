@@ -86,9 +86,23 @@ async def button_router(update: Update, context: ContextTypes.DEFAULT_TYPE):
         await query.message.reply_text("🤖 التداول الآلي — القائمة الرئيسية (وضع تجريبي فقط).", reply_markup=main_menu())
         return
     if data.startswith("page:"):
-        page = section_page(data.split(":", 1)[1])
+        section = data.split(":", 1)[1]
+        if section == "portfolio":
+            await portfolio(update, context)
+            return
+        page = section_page(section)
         if page:
             await query.message.reply_text(page[0], reply_markup=page[1])
+        return
+    if data == "trade:pause":
+        engine.set_paused(update.effective_chat.id, True)
+        await query.message.reply_text("⏸️ تم إيقاف فتح الصفقات الافتراضية. تبقى الأرصدة وسجل الصفقات محفوظة.")
+        await portfolio(update, context)
+        return
+    if data == "trade:resume":
+        engine.set_paused(update.effective_chat.id, False)
+        await query.message.reply_text("▶️ استؤنف التداول التجريبي.")
+        await portfolio(update, context)
         return
     if data == "menu:backtest":
         await query.message.reply_text("اختر اختباراً تاريخياً:", reply_markup=backtest_menu())
@@ -379,14 +393,29 @@ async def paperbuy(update: Update, context: ContextTypes.DEFAULT_TYPE):
 async def portfolio(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if not await guard(update):
         return
+    chat_id = update.effective_chat.id
+    account = engine._account(chat_id)
+    paused = bool(account["paused"])
     keyboard = InlineKeyboardMarkup([
-        [InlineKeyboardButton("💰 تحويل نصف الرصيد المتاح", callback_data="wallet:half")],
-        [InlineKeyboardButton("✍️ تحديد مبلغ التحويل", callback_data="wallet:custom")],
+        [InlineKeyboardButton("⏸️", callback_data="trade:pause"),
+         InlineKeyboardButton("▶️", callback_data="trade:resume"),
+         InlineKeyboardButton("💰", callback_data="wallet:profits")],
+        [InlineKeyboardButton("💸 تحويل نصف الرصيد المتاح", callback_data="wallet:half"),
+         InlineKeyboardButton("✍️ تحديد مبلغ", callback_data="wallet:custom")],
         [InlineKeyboardButton("⬅️ القائمة الرئيسية", callback_data="menu:home")],
     ])
-    await update.effective_message.reply_text(
-        engine.portfolio(update.effective_chat.id), reply_markup=keyboard
+    status = "⏸️ متوقف" if paused else "🟢 نشط"
+    dashboard = (
+        "╔════════════════════╗\n"
+        "       🤖 AI CRYPTO HUNTER\n"
+        "          التداول الآلي\n"
+        f"          {status}\n"
+        "╚════════════════════╝\n\n"
+        + engine.portfolio(chat_id)
+        + "\n\n⏸️ إيقاف  |  ▶️ استئناف  |  💰 سحب أرباح\n"
+        "واجهة نصية مختصرة داخل Telegram؛ الأرصدة من محاكاة التداول."
     )
+    await update.effective_message.reply_text(dashboard, reply_markup=keyboard)
 
 
 async def withdraw(update: Update, context: ContextTypes.DEFAULT_TYPE):
