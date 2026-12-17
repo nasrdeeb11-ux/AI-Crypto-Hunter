@@ -33,6 +33,10 @@ class ReservedWalletTests(unittest.TestCase):
         self.assertEqual(self.engine.portfolio_balance(self.chat_id), 1000)
         self.assertEqual(self.engine.reserved_wallet_balance(self.chat_id), 0)
 
+    def test_transfer_rejects_nan_amount(self):
+        with self.assertRaises(ValueError):
+            self.engine.withdraw_to_reserved_wallet(self.chat_id, float("nan"))
+
     def test_reserved_wallet_persists_after_engine_restart(self):
         self.engine.withdraw_to_reserved_wallet(self.chat_id, 125)
         self.engine.db.close()
