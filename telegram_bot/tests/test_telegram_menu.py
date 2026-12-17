@@ -8,7 +8,7 @@ class TelegramMenuTests(unittest.TestCase):
         keyboard = bot.main_menu().inline_keyboard
         callbacks = [button.callback_data for row in keyboard for button in row]
         expected = {
-            "page:markets", "page:signals", "page:orderflow", "page:backtest",
+            "page:markets", "page:signals", "page:radar", "page:orderflow", "page:backtest",
             "page:quant", "page:portfolio", "page:performance", "page:trades",
             "page:alerts",
         }
