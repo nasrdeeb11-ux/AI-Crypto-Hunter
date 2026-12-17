@@ -7,7 +7,7 @@ import urllib.parse
 import urllib.request
 
 BASE = "https://data-api.binance.vision/api/v3"
-ALLOWED_INTERVALS = {"5m", "15m", "30m", "1h", "4h", "1d"}
+ALLOWED_INTERVALS = {"1m", "5m", "15m", "30m", "1h", "4h", "1d"}
 FEE_RATE = 0.001
 SLIPPAGE_RATE = 0.0005
 STARTING_EQUITY = 1000.0
