@@ -154,7 +154,7 @@ def main():
     if not BASE_URL:
         raise SystemExit("Missing RENDER_EXTERNAL_URL environment variable")
 
-    app = Application.builder().token(TOKEN).build()
+    app = Application.builder().token(TOKEN).post_init(bot.restore_auto_jobs).build()
     app.add_handler(CallbackQueryHandler(bot.button_router))
     app.add_handler(MessageHandler(filters.StatusUpdate.WEB_APP_DATA, webapp_data_handler))
 
@@ -164,7 +164,8 @@ def main():
         ("backtest", bot.backtest), ("quantbacktest", bot.quantbacktest),
         ("orderflow", bot.orderflow), ("withdraw", bot.withdraw),
         ("autostart", bot.autostart),
-        ("autostop", bot.autostop), ("markets", bot.markets),
+        ("autostop", bot.autostop), ("autotradeon", bot.autotradeon),
+        ("autotradeoff", bot.autotradeoff), ("markets", bot.markets),
         ("signals", bot.signals), ("paperbuy", bot.paperbuy), ("portfolio", bot.portfolio),
         ("trades", bot.trades), ("sell", bot.sell), ("performance", bot.performance),
         ("risk", bot.risk), ("stop", bot.stop), ("resume", bot.resume),
