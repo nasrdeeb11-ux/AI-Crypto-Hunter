@@ -60,6 +60,7 @@ class PaperAutoTradingTests(unittest.TestCase):
         self.engine.set_auto_enabled(123, True)
         with patch("crypto_scanner.get_spot_price", return_value=100.0):
             self.engine.auto_cycle(123)
+        scan.reset_mock()
         self.engine.set_paused(123, True)
         events = self.engine.auto_cycle(123)
         row = self.engine.db.execute(
