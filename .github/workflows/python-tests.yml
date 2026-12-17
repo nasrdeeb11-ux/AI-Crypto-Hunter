@@ -1,0 +1,25 @@
+name: Python paper strategy tests
+
+on:
+  push:
+    branches:
+      - main
+      - feature/paper-binary-market-maker
+    paths:
+      - "telegram_bot/**"
+      - ".github/workflows/python-tests.yml"
+  workflow_dispatch:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Run paper strategy unit tests
+        working-directory: telegram_bot
+        run: python -m unittest discover -s tests -v
