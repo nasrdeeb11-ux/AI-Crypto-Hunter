@@ -389,7 +389,7 @@ class PaperEngine:
             gross = float(position["shares"]) * price
             estimated_net = gross - (float(position["stake"]) * 0.001) - (gross * 0.0015) - float(position["stake"])
             reason = "وقف الخسارة" if stop is not None and price <= stop else (
-                "هدف الربح الصافي" if target is not None and price >= target and estimated_net > 0 else None
+                "هدف الربح الصافي" if target is not None and price >= target and estimated_net > float(position["stake"]) * 0.001 else None
             )
             if reason:
                 result = self.sell(
@@ -439,7 +439,7 @@ class PaperEngine:
                         gross = float(position["shares"]) * mark
                         net_pnl = gross - float(position["stake"]) * 0.001 - gross * 0.0015 - float(position["stake"])
                         # Rotate only when estimated net proceeds remain positive after fees/slippage.
-                        if net_pnl > 0:
+                        if net_pnl > float(position["stake"]) * 0.001:
                             profitable.append((net_pnl, position))
                     except Exception:
                         continue
