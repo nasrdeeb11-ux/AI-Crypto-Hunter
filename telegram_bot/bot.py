@@ -345,11 +345,16 @@ async def autotradeoff(update: Update, context: ContextTypes.DEFAULT_TYPE):
     engine.set_auto_enabled(chat_id, False)
     job_name = f"paper_auto_trade_{chat_id}"
     if context.job_queue is not None:
-        for job in context.job_queue.get_jobs_by_name(job_name):
-            job.schedule_removal()
+        jobs = context.job_queue.get_jobs_by_name(job_name)
+        if engine.has_open_auto_positions(chat_id):
+            if not jobs:
+                schedule_auto_trade(context.application, chat_id)
+        else:
+            for job in jobs:
+                job.schedule_removal()
     await update.effective_message.reply_text(
-        "⏹️ تم إيقاف محرك الدخول الآلي. ستبقى الصفقات الآلية المفتوحة مسجلة؛ "
-        "لن تُفتح صفقات جديدة. أوقف التداول من زر اللوحة لمنع أي دخول يدوي أيضاً."
+        "⏹️ تم إيقاف فتح الصفقات الآلية الجديدة. "
+        "ستستمر مراقبة الصفقات الآلية المفتوحة لتطبيق وقف الخسارة وهدف الربح حتى إغلاقها."
     )
 
 
