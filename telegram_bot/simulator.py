@@ -13,7 +13,7 @@ class PaperEngine:
         self.db.executescript("""
         CREATE TABLE IF NOT EXISTS accounts(
           chat_id INTEGER PRIMARY KEY, balance REAL NOT NULL DEFAULT 1000,
-          risk_pct REAL NOT NULL DEFAULT 2, paused INTEGER NOT NULL DEFAULT 0, auto_enabled INTEGER NOT NULL DEFAULT 0
+          risk_pct REAL NOT NULL DEFAULT 2, auto_trade_amount REAL NOT NULL DEFAULT 20, paused INTEGER NOT NULL DEFAULT 0, auto_enabled INTEGER NOT NULL DEFAULT 0
         );
         CREATE TABLE IF NOT EXISTS positions(
           id INTEGER PRIMARY KEY AUTOINCREMENT, chat_id INTEGER NOT NULL,
@@ -36,6 +36,8 @@ class PaperEngine:
         account_columns = {row["name"] for row in self.db.execute("PRAGMA table_info(accounts)")}
         if "auto_enabled" not in account_columns:
             self.db.execute("ALTER TABLE accounts ADD COLUMN auto_enabled INTEGER NOT NULL DEFAULT 0")
+        if "auto_trade_amount" not in account_columns:
+            self.db.execute("ALTER TABLE accounts ADD COLUMN auto_trade_amount REAL NOT NULL DEFAULT 20")
         self.db.execute("""
         CREATE TABLE IF NOT EXISTS profit_withdrawals(
           id INTEGER PRIMARY KEY AUTOINCREMENT, chat_id INTEGER NOT NULL,
@@ -66,8 +68,6 @@ class PaperEngine:
             raise ValueError("المبلغ يجب أن يكون أكبر من صفر")
         if amount > account["balance"]:
             raise ValueError("الرصيد الافتراضي غير كافٍ")
-        if amount > account["balance"] * account["risk_pct"] / 100:
-            raise ValueError(f"المبلغ يتجاوز حد المخاطرة {account['risk_pct']:.1f}% من الرصيد.")
         price = self._price(symbol)
         quantity = amount / price
         timestamp = (now or datetime.now(timezone.utc)).isoformat()
@@ -232,7 +232,7 @@ class PaperEngine:
             "daily_realized_pnl": round(float(daily), 8),
             "withdrawable_profit": round(available_profit, 8),
             "closed_trades": int(closed["count"]), "open_trades": len(opened),
-            "paused": bool(account["paused"]), "positions": positions
+            "paused": bool(account["paused"]), "auto_trade_amount": round(float(account["auto_trade_amount"]), 8), "positions": positions
         }
 
     def withdraw_profit_percent(self, chat_id, percent):
@@ -283,6 +283,19 @@ class PaperEngine:
         self.db.execute("UPDATE accounts SET risk_pct=? WHERE chat_id=?", (pct, chat_id))
         self.db.commit()
         return f"تم ضبط الحد الأقصى للصفقة الافتراضية على {pct:.1f}%."
+
+    def set_auto_trade_amount(self, chat_id, amount):
+        """Set the user-chosen stake for each newly opened automatic paper trade."""
+        amount = float(amount)
+        if not math.isfinite(amount) or amount <= 0:
+            raise ValueError("أدخل مبلغاً أكبر من صفر.")
+        amount = round(amount, 8)
+        account = self._account(chat_id)
+        if amount > float(account["balance"]):
+            raise ValueError("المبلغ أكبر من الرصيد النقدي المتاح حالياً.")
+        self.db.execute("UPDATE accounts SET auto_trade_amount=? WHERE chat_id=?", (amount, chat_id))
+        self.db.commit()
+        return amount
 
     def set_auto_enabled(self, chat_id, enabled):
         self._account(chat_id)
@@ -359,8 +372,12 @@ class PaperEngine:
             if symbol in open_symbols:
                 continue
             balance = self.portfolio_balance(chat_id)
-            stake = round(min(balance * 0.02, 20.0), 8)
-            if stake <= 0 or stake > balance * float(account["risk_pct"]) / 100:
+            stake = round(float(account["auto_trade_amount"]), 8)
+            if stake <= 0 or stake > balance:
+                events.append(
+                    f"⏸️ لم تُفتح صفقة {symbol}: المبلغ الذي حددته ({stake:.2f} USDT) "
+                    f"أكبر من الرصيد المتاح ({balance:.2f} USDT). خفّض حجم الصفقة من لوحة التداول."
+                )
                 break
             try:
                 message = self.buy(chat_id, symbol, "BUY", stake)
