@@ -5,6 +5,7 @@ from telegram import Update, InlineKeyboardButton, InlineKeyboardMarkup, WebAppI
 from telegram.ext import Application, CommandHandler, CallbackQueryHandler, ContextTypes
 from dotenv import load_dotenv
 from simulator import PaperEngine
+from webapp_server import start_webapp_server
 from crypto_scanner import scan_market, format_report, get_market_tickers
 from backtester import fetch_closed_klines, compare_strategies, format_comparison
 from binary_market_maker import simulate_binary_ladder, format_quant_comparison
@@ -499,6 +500,7 @@ def main():
     if not TOKEN:
         raise SystemExit("Missing TELEGRAM_BOT_TOKEN environment variable")
     app = Application.builder().token(TOKEN).build()
+    start_webapp_server(engine, TOKEN, ADMIN_CHAT_ID)
     # Fibonacci-inspired hierarchy: one primary action, then paired analysis shortcuts.
     app.add_handler(CallbackQueryHandler(button_router))
     for command, handler in [
