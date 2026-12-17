@@ -37,6 +37,31 @@ class ReservedWalletTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.engine.withdraw_to_reserved_wallet(self.chat_id, float("nan"))
 
+    def test_percentage_withdrawal_uses_only_unwithdrawn_realized_profit(self):
+        from datetime import datetime, timezone
+        self.engine.db.execute(
+            "INSERT INTO positions(chat_id,market_id,outcome,entry_price,shares,stake,status,pnl,created_at,closed_at) "
+            "VALUES(?,?,?,?,?,?,?,?,?,?)",
+            (self.chat_id, "BTCUSDT", "BUY", 100, 1, 100, "CLOSED", 10,
+             datetime.now(timezone.utc).isoformat(), datetime.now(timezone.utc).isoformat())
+        )
+        self.engine.db.commit()
+        result = self.engine.withdraw_profit_percent(self.chat_id, 50)
+        self.assertEqual(result["withdrawn"], 5)
+        self.assertEqual(result["wallet_balance"], 5)
+        snapshot = self.engine.dashboard_snapshot(self.chat_id)
+        self.assertEqual(snapshot["withdrawable_profit"], 5)
+        paused = self.engine.db.execute(
+            "SELECT paused FROM accounts WHERE chat_id=?", (self.chat_id,)
+        ).fetchone()["paused"]
+        self.assertEqual(paused, 0)
+
+    def test_percentage_withdrawal_rejects_unrealized_or_missing_profit(self):
+        with self.assertRaises(ValueError):
+            self.engine.withdraw_profit_percent(self.chat_id, 25)
+        with self.assertRaises(ValueError):
+            self.engine.withdraw_profit_percent(self.chat_id, 40)
+
     def test_reserved_wallet_persists_after_engine_restart(self):
         self.engine.withdraw_to_reserved_wallet(self.chat_id, 125)
         self.engine.db.close()
