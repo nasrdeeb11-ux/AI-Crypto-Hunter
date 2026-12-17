@@ -65,7 +65,7 @@ class PaperEngine:
             raise ValueError("نوع الصفقة المدعوم هو BUY فقط في تداول Spot.")
         return get_spot_price(str(market_id).strip().upper())
 
-    def buy(self, chat_id, market_id, outcome, amount, now=None, enforce_risk=True):
+    def buy(self, chat_id, market_id, outcome, amount, now=None, enforce_risk=True, stop_loss=None, max_risk_pct=None):
         symbol = str(market_id).strip().upper()
         outcome = str(outcome).strip().upper()
         account = self._account(chat_id)
@@ -77,9 +77,26 @@ class PaperEngine:
             raise ValueError("المبلغ يجب أن يكون أكبر من صفر")
         if amount > account["balance"]:
             raise ValueError("الرصيد الافتراضي غير كافٍ")
-        if enforce_risk and amount > account["balance"] * account["risk_pct"] / 100:
-            raise ValueError(f"المبلغ يتجاوز حد المخاطرة اليدوي {account['risk_pct']:.1f}% من الرصيد.")
         price = self._price(symbol)
+        if max_risk_pct is not None:
+            risk_pct = float(max_risk_pct)
+            if not math.isfinite(risk_pct) or not 0 < risk_pct <= 1:
+                raise ValueError("حد المخاطرة الآلي يجب أن يكون بين 0 و1%.")
+            if stop_loss is None or not 0 < float(stop_loss) < price:
+                raise ValueError("لا يمكن فتح الصفقة: وقف الخسارة غير صالح لحساب مخاطرة 1%.")
+            # Include the simulator's estimated 0.10% entry fee, 0.10% exit fee
+            # and 0.05% slippage when calculating the maximum loss per unit.
+            loss_fraction = (price - float(stop_loss)) / price + 0.0025
+            risk_budget = float(account["balance"]) * risk_pct / 100.0
+            risk_limited_stake = risk_budget / loss_fraction
+            amount = min(float(amount), risk_limited_stake, float(account["balance"]))
+            amount = round(amount, 8)
+            if amount <= 0:
+                raise ValueError("حجم الصفقة بعد تطبيق حد المخاطرة أصبح صفراً.")
+        elif enforce_risk and amount > account["balance"] * account["risk_pct"] / 100:
+            raise ValueError(f"المبلغ يتجاوز حد المخاطرة اليدوي {account['risk_pct']:.1f}% من الرصيد.")
+        if amount > account["balance"]:
+            raise ValueError("الرصيد الافتراضي غير كافٍ")
         quantity = amount / price
         timestamp = (now or datetime.now(timezone.utc)).isoformat()
         cur = self.db.execute(
@@ -491,7 +508,15 @@ class PaperEngine:
                 )
                 break
             try:
-                message = self.buy(chat_id, symbol, "BUY", stake, enforce_risk=False)
+                message = self.buy(
+                    chat_id, symbol, "BUY", stake, enforce_risk=False,
+                    stop_loss=float(candidate["stop_loss"]), max_risk_pct=1.0
+                )
+                opened_row = self.db.execute(
+                    "SELECT stake FROM positions WHERE chat_id=? AND market_id=? AND status='OPEN' ORDER BY id DESC LIMIT 1",
+                    (chat_id, symbol)
+                ).fetchone()
+                actual_stake = float(opened_row["stake"]) if opened_row else stake
                 row = self.db.execute(
                     "SELECT id FROM positions WHERE chat_id=? AND market_id=? AND status='OPEN' "
                     "ORDER BY id DESC LIMIT 1", (chat_id, symbol)
@@ -508,7 +533,7 @@ class PaperEngine:
                     events.append(
                         f"🤖 فتح آلي افتراضي #{row['id']} — {symbol}\n"
                         f"الدرجة الفنية: {float(candidate['score']):.1f}/100\n"
-                        f"حجم الصفقة: {stake:.2f} USDT افتراضية\n"
+                        f"حجم الصفقة بعد حد المخاطرة 1%: {actual_stake:.2f} USDT افتراضية\n"
                         f"وقف الخسارة: {float(candidate['stop_loss']):.8g}\n"
                         f"هدف الربح: {float(candidate['targets'][1]):.8g}\n{message}"
                     )
