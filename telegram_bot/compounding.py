@@ -78,3 +78,34 @@ def plan_paper_target(stake, score, signal):
         "wallet_reserve": gross_profit * 0.5,
         "next_stake_if_target_hit": float(stake) + gross_profit * 0.5,
     }
+
+
+@dataclass(frozen=True)
+class ManualWithdrawal:
+    trading_balance: float
+    wallet_balance: float
+    withdrawn: float
+
+
+def withdraw_to_wallet(trading_balance, wallet_balance, amount, locked_amount=0.0):
+    """Move a user-selected amount from paper trading balance to reserved wallet.
+
+    Cannot withdraw funds locked in an open paper position or more than the
+    available trading balance. This is an internal paper ledger transfer only.
+    """
+    trading = float(trading_balance)
+    wallet = float(wallet_balance)
+    amount = float(amount)
+    locked = float(locked_amount)
+    if trading < 0 or wallet < 0 or locked < 0:
+        raise ValueError("balances and locked amount cannot be negative")
+    available = round(trading - locked, 8)
+    if amount <= 0:
+        raise ValueError("withdrawal amount must be positive")
+    if amount > available + 1e-8:
+        raise ValueError("withdrawal exceeds available trading balance")
+    return ManualWithdrawal(
+        trading_balance=round(trading - amount, 8),
+        wallet_balance=round(wallet + amount, 8),
+        withdrawn=round(amount, 8),
+    )
