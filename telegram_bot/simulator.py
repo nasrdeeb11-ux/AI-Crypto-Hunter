@@ -20,6 +20,9 @@ class PaperEngine:
           shares REAL NOT NULL, stake REAL NOT NULL, status TEXT NOT NULL DEFAULT 'OPEN',
           pnl REAL NOT NULL DEFAULT 0, created_at TEXT NOT NULL
         );
+        CREATE TABLE IF NOT EXISTS reserved_wallets(
+          chat_id INTEGER PRIMARY KEY, balance REAL NOT NULL DEFAULT 0
+        );
         """)
         self.db.commit()
 
@@ -66,12 +69,49 @@ class PaperEngine:
             "SELECT * FROM positions WHERE chat_id=? AND status='OPEN'", (chat_id,)
         ).fetchall()
 
+    def portfolio_balance(self, chat_id):
+        return float(self._account(chat_id)["balance"])
+
+    def reserved_wallet_balance(self, chat_id):
+        self.db.execute("INSERT OR IGNORE INTO reserved_wallets(chat_id) VALUES(?)", (chat_id,))
+        self.db.commit()
+        row = self.db.execute(
+            "SELECT balance FROM reserved_wallets WHERE chat_id=?", (chat_id,)
+        ).fetchone()
+        return float(row["balance"])
+
+    def withdraw_to_reserved_wallet(self, chat_id, amount):
+        """Transfer available paper cash to a separate ledger without pausing trading."""
+        amount = round(float(amount), 8)
+        if amount <= 0:
+            raise ValueError("مبلغ التحويل يجب أن يكون أكبر من صفر.")
+        self.db.execute("BEGIN IMMEDIATE")
+        try:
+            account = self._account(chat_id)
+            available = float(account["balance"])
+            if amount > available + 1e-8:
+                raise ValueError("المبلغ أكبر من الرصيد النقدي المتاح؛ أموال الصفقات المفتوحة محجوزة.")
+            self.db.execute("INSERT OR IGNORE INTO reserved_wallets(chat_id) VALUES(?)", (chat_id,))
+            self.db.execute("UPDATE accounts SET balance=balance-? WHERE chat_id=?", (amount, chat_id))
+            self.db.execute("UPDATE reserved_wallets SET balance=balance+? WHERE chat_id=?", (amount, chat_id))
+            self.db.commit()
+        except Exception:
+            self.db.rollback()
+            raise
+        return {
+            "trading_balance": round(available - amount, 8),
+            "wallet_balance": self.reserved_wallet_balance(chat_id),
+            "withdrawn": amount,
+        }
+
     def portfolio(self, chat_id, now=None):
         account = self._account(chat_id)
+        wallet_balance = self.reserved_wallet_balance(chat_id)
         rows = self._open_positions(chat_id)
         value = sum(row["shares"] * self._price(row["market_id"]) for row in rows)
         unrealized = value - sum(row["stake"] for row in rows)
-        return (f"💼 المحفظة الافتراضية — أسعار Binance Spot\nالرصيد النقدي: {account['balance']:.2f} USDT\n"
+        return (f"💼 المحفظة الافتراضية — أسعار Binance Spot\nرصيد التداول المتاح: {account['balance']:.2f} USDT\n"
+                f"المحفظة الاحتياطية: {wallet_balance:.2f} USDT\n"
                 f"قيمة المراكز: {value:.2f} USDT\nالربح/الخسارة غير المحققة: {unrealized:+.2f} USDT\n"
                 f"الإجمالي: {account['balance']+value:.2f} USDT\n"
                 f"حد الصفقة: {account['risk_pct']:.1f}%\nالحالة: {'متوقفة' if account['paused'] else 'نشطة'}")
