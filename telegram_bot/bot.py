@@ -23,21 +23,12 @@ engine = PaperEngine(DB_PATH)
 
 
 def main_menu():
-    trading_button = (
-        InlineKeyboardButton("🤖 التداول الآلي  »", web_app=WebAppInfo(url=WEBAPP_URL))
-        if WEBAPP_URL else InlineKeyboardButton("🤖 التداول الآلي  »", callback_data="page:portfolio")
-    )
+    if WEBAPP_URL:
+        return InlineKeyboardMarkup([
+            [InlineKeyboardButton("✨ فتح الواجهة الرئيسية الذهبية", web_app=WebAppInfo(url=WEBAPP_URL))]
+        ])
     return InlineKeyboardMarkup([
-        [InlineKeyboardButton("📊 أسعار السوق  »", callback_data="page:markets")],
-        [InlineKeyboardButton("🛰️ رادار الفرص  »", callback_data="page:radar")],
-        [InlineKeyboardButton("🎯 الإشارات  »", callback_data="page:signals"),
-         InlineKeyboardButton("🌊 تدفق الأوامر  »", callback_data="page:orderflow")],
-        [InlineKeyboardButton("🧪 الاختبارات  »", callback_data="page:backtest"),
-         InlineKeyboardButton("⚖️ الاختبار الكمي  »", callback_data="page:quant")],
-        [trading_button, InlineKeyboardButton("📈 الأداء  »", callback_data="page:performance")],
-        [InlineKeyboardButton("📂 الصفقات  »", callback_data="page:trades"),
-         InlineKeyboardButton("🔔 التنبيهات  »", callback_data="page:alerts")],
-        [InlineKeyboardButton("❔ المساعدة", callback_data="cmd:help")]
+        [InlineKeyboardButton("🤖 التداول الآلي", callback_data="page:portfolio")]
     ])
 
 SECTION_PAGES = {
