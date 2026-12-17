@@ -11,7 +11,7 @@ from urllib.parse import parse_qsl
 import telegram.ext._updater as ptb_updater
 import tornado.web
 from telegram import Update
-from telegram.ext import Application, CallbackQueryHandler, CommandHandler
+from telegram.ext import Application, CallbackQueryHandler, CommandHandler, MessageHandler, filters
 from telegram.ext._utils.webhookhandler import WebhookAppClass
 
 import bot
@@ -120,6 +120,26 @@ class HealthWebhookApp(WebhookAppClass):
 ptb_updater.WebhookAppClass = HealthWebhookApp
 
 
+async def webapp_data_handler(update, context):
+    if not await bot.guard(update):
+        return
+    data = (update.effective_message.web_app_data.data or "").strip()
+    if data == "help":
+        await bot.help_cmd(update, context)
+        return
+    if data.startswith("page:"):
+        section = data.split(":", 1)[1]
+        if section == "portfolio":
+            await bot.portfolio(update, context)
+            return
+        page = bot.section_page(section)
+        if page:
+            await update.effective_message.reply_text(page[0], reply_markup=page[1])
+        else:
+            await update.effective_message.reply_text("القسم غير متاح حالياً.")
+        return
+    await update.effective_message.reply_text("لم أتعرف على القسم المطلوب. أرسل /start لفتح القائمة.")
+
 def main():
     if not TOKEN:
         raise SystemExit("Missing TELEGRAM_BOT_TOKEN environment variable")
@@ -129,7 +149,7 @@ def main():
         raise SystemExit("Missing RENDER_EXTERNAL_URL environment variable")
 
     app = Application.builder().token(TOKEN).build()
-    app.add_handler(CallbackQueryHandler(bot.button_router))
+    app.add_handler(CallbackQueryHandler(bot.button_router))\n    app.add_handler(MessageHandler(filters.StatusUpdate.WEB_APP_DATA, webapp_data_handler))
 
     handlers = [
         ("start", bot.start), ("help", bot.help_cmd), ("myid", bot.myid),
