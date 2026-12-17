@@ -103,6 +103,27 @@ class DashboardAPIHandler(tornado.web.RequestHandler):
                     bot.engine.set_auto_trade_amount, chat_id, payload.get("amount")
                 )
                 data = {"message": f"تم تحديد حجم الصفقة الجديدة على {amount:.4f} USDT افتراضية."}
+            elif action == "radar_scan":
+                from crypto_scanner import scan_market
+                results, errors = await asyncio.to_thread(scan_market)
+                buys = [row for row in results if row.get("signal") == "شراء محتمل"]
+                qualified = [row for row in buys if float(row.get("score", 0)) >= 75
+                             and float(row.get("quote_volume", 0)) >= 5_000_000
+                             and row.get("stop_loss") is not None
+                             and len(row.get("targets", [])) >= 2]
+                top = sorted(results, key=lambda row: (float(row.get("score", 0)),
+                            float(row.get("quote_volume", 0))), reverse=True)[:5]
+                data = {
+                    "scanned": len(results), "buy_count": len(buys),
+                    "qualified_count": len(qualified),
+                    "message": f"تم تحليل {len(results)} زوجاً؛ تعذر تحليل {len(errors)} زوجاً. الرادار يعرض فرصاً ولا يفتح صفقات.",
+                    "top": [{"symbol": row["symbol"], "price": row["price"],
+                             "signal": row["signal"], "score": row["score"],
+                             "rsi": row["rsi"], "volume_ratio": row["volume_ratio"],
+                             "reason": ("اجتازت شروط محرك التداول" if row in qualified else
+                                        "تحتاج تأكيداً إضافياً قبل الدخول")}
+                            for row in top]
+                }
             elif action == "refresh":
                 data = {}
             else:
