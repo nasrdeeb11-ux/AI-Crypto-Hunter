@@ -55,7 +55,7 @@ async def button_router(update: Update, context: ContextTypes.DEFAULT_TYPE):
         await query.message.reply_text("اختر اختباراً تاريخياً:", reply_markup=backtest_menu())
         return
     if data.startswith("run:backtest:"):
-        context.args = data.split(":")[2:]
+        context._args = data.split(":")[2:]
         await backtest(update, context)
         return
     routes = {
@@ -67,7 +67,7 @@ async def button_router(update: Update, context: ContextTypes.DEFAULT_TYPE):
     }
     handler = routes.get(data)
     if handler:
-        context.args = []
+        context._args = []
         await handler(update, context)
 
 
