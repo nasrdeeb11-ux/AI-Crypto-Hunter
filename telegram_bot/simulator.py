@@ -47,6 +47,12 @@ class PaperEngine:
           amount REAL NOT NULL, created_at TEXT NOT NULL
         )
         """)
+        self.db.execute("""
+        CREATE TABLE IF NOT EXISTS profit_allocations(
+          id INTEGER PRIMARY KEY AUTOINCREMENT, chat_id INTEGER NOT NULL,
+          amount REAL NOT NULL, created_at TEXT NOT NULL
+        )
+        """)
         self.db.commit()
 
     def _account(self, chat_id):
@@ -192,6 +198,10 @@ class PaperEngine:
                                 (reserve_part, compound_part, chat_id))
                 self.db.execute("UPDATE reserved_wallets SET balance=balance+? WHERE chat_id=?",
                                 (reserve_part, chat_id))
+                self.db.execute(
+                    "INSERT INTO profit_allocations(chat_id,amount,created_at) VALUES(?,?,?)",
+                    (chat_id, pnl, datetime.now(timezone.utc).isoformat())
+                )
                 split_note = (f"\nتقسيم صافي الربح: {reserve_part:.4f} USDT للمحفظة المحجوزة "
                               f"+ {compound_part:.4f} USDT تُضاف للصفقة الآلية التالية.")
             else:
@@ -245,8 +255,12 @@ class PaperEngine:
             "SELECT COALESCE(SUM(amount),0) AS amount FROM profit_withdrawals WHERE chat_id=?",
             (chat_id,)
         ).fetchone()["amount"]
+        allocated = self.db.execute(
+            "SELECT COALESCE(SUM(amount),0) AS amount FROM profit_allocations WHERE chat_id=?",
+            (chat_id,)
+        ).fetchone()["amount"]
         realized = float(closed["pnl"])
-        available_profit = max(0.0, realized - float(withdrawn))
+        available_profit = max(0.0, realized - float(withdrawn) - float(allocated))
         today = (now or datetime.now(timezone.utc)).date().isoformat()
         daily = self.db.execute(
             "SELECT COALESCE(SUM(pnl),0) AS pnl FROM positions "
@@ -262,6 +276,8 @@ class PaperEngine:
             "total_pnl": round(realized + unrealized, 8),
             "daily_realized_pnl": round(float(daily), 8),
             "withdrawable_profit": round(available_profit, 8),
+            "compound_bonus": round(float(account["compound_balance"]), 8),
+            "next_auto_trade_amount": round(float(account["auto_trade_amount"]) + float(account["compound_balance"]), 8),
             "closed_trades": int(closed["count"]), "open_trades": len(opened),
             "paused": bool(account["paused"]), "auto_trade_amount": round(float(account["auto_trade_amount"]), 8), "positions": positions
         }
@@ -282,7 +298,11 @@ class PaperEngine:
                 "SELECT COALESCE(SUM(amount),0) AS amount FROM profit_withdrawals WHERE chat_id=?",
                 (chat_id,)
             ).fetchone()["amount"]
-            available_profit = max(0.0, float(realized) - float(withdrawn))
+            allocated = self.db.execute(
+                "SELECT COALESCE(SUM(amount),0) AS amount FROM profit_allocations WHERE chat_id=?",
+                (chat_id,)
+            ).fetchone()["amount"]
+            available_profit = max(0.0, float(realized) - float(withdrawn) - float(allocated))
             amount = round(available_profit * percent / 100.0, 8)
             if amount <= 0:
                 raise ValueError("لا توجد أرباح صافية محققة متاحة للسحب حالياً.")
@@ -372,7 +392,10 @@ class PaperEngine:
                 "هدف الربح الصافي" if target is not None and price >= target and estimated_net > 0 else None
             )
             if reason:
-                result = self.sell(chat_id, int(position["id"]))
+                result = self.sell(
+                    chat_id, int(position["id"]),
+                    require_net_profit=(reason == "هدف الربح الصافي")
+                )
                 events.append(f"🛡️ إغلاق آلي افتراضي #{position['id']} ({reason}).\n{result}")
 
         account = self._account(chat_id)
@@ -505,7 +528,7 @@ class PaperEngine:
         self.db.execute("DELETE FROM positions WHERE chat_id=?", (chat_id,))
         self.db.execute(
             "INSERT INTO accounts(chat_id,balance,risk_pct,paused) VALUES(?,1000,2,0) "
-            "ON CONFLICT(chat_id) DO UPDATE SET balance=1000,risk_pct=2,paused=0",
+            "ON CONFLICT(chat_id) DO UPDATE SET balance=1000,risk_pct=2,paused=0,compound_balance=0",
             (chat_id,)
         )
         self.db.commit()
