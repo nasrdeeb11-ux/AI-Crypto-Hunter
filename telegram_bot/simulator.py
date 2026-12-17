@@ -56,7 +56,7 @@ class PaperEngine:
             raise ValueError("نوع الصفقة المدعوم هو BUY فقط في تداول Spot.")
         return get_spot_price(str(market_id).strip().upper())
 
-    def buy(self, chat_id, market_id, outcome, amount, now=None):
+    def buy(self, chat_id, market_id, outcome, amount, now=None, enforce_risk=True):
         symbol = str(market_id).strip().upper()
         outcome = str(outcome).strip().upper()
         account = self._account(chat_id)
@@ -68,6 +68,8 @@ class PaperEngine:
             raise ValueError("المبلغ يجب أن يكون أكبر من صفر")
         if amount > account["balance"]:
             raise ValueError("الرصيد الافتراضي غير كافٍ")
+        if enforce_risk and amount > account["balance"] * account["risk_pct"] / 100:
+            raise ValueError(f"المبلغ يتجاوز حد المخاطرة اليدوي {account['risk_pct']:.1f}% من الرصيد.")
         price = self._price(symbol)
         quantity = amount / price
         timestamp = (now or datetime.now(timezone.utc)).isoformat()
@@ -380,7 +382,7 @@ class PaperEngine:
                 )
                 break
             try:
-                message = self.buy(chat_id, symbol, "BUY", stake)
+                message = self.buy(chat_id, symbol, "BUY", stake, enforce_risk=False)
                 row = self.db.execute(
                     "SELECT id FROM positions WHERE chat_id=? AND market_id=? AND status='OPEN' "
                     "ORDER BY id DESC LIMIT 1", (chat_id, symbol)
