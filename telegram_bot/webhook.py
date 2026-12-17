@@ -92,7 +92,12 @@ class DashboardAPIHandler(tornado.web.RequestHandler):
                 data = {"message": "تم إيقاف فتح الصفقات الافتراضية."}
             elif action == "resume":
                 bot.engine.set_paused(chat_id, False)
-                data = {"message": "استؤنفت المحاكاة الافتراضية."}
+                bot.engine.set_auto_enabled(chat_id, True)
+                application = getattr(bot, "application", None)
+                if application is None or application.job_queue is None:
+                    raise RuntimeError("جدولة التداول الآلي غير متاحة حالياً.")
+                bot.schedule_auto_trade(application, chat_id)
+                data = {"message": "استؤنف التداول التجريبي وبدأ فحص الرادار والسوق بالتزامن كل 5 دقائق."}
             elif action == "withdraw_profit":
                 result = await asyncio.to_thread(
                     bot.engine.withdraw_profit_percent, chat_id, payload.get("percent")
@@ -181,6 +186,7 @@ def main():
         raise SystemExit("Missing RENDER_EXTERNAL_URL environment variable")
 
     app = Application.builder().token(TOKEN).post_init(bot.restore_auto_jobs).build()
+    bot.application = app
     app.add_handler(CallbackQueryHandler(bot.button_router))
     app.add_handler(MessageHandler(filters.StatusUpdate.WEB_APP_DATA, webapp_data_handler))
 
