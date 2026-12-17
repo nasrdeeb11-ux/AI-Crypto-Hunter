@@ -14,15 +14,45 @@
 .balance{margin-top:13px;text-align:center;padding:17px 8px 13px}.caption{font-size:14px;color:#d8bd7c}.amount{font-size:clamp(48px,14vw,78px);line-height:1.18;font-weight:900;color:#ffda75;text-shadow:0 4px 0 #784400,0 0 24px #ffb72d65;direction:ltr}.gain{color:var(--green);font-weight:900;font-size:clamp(22px,6vw,34px);direction:ltr;text-shadow:0 0 14px #00e78c55}
 .stats{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:11px}.stat{text-align:center;padding:13px 7px;min-height:116px;display:flex;flex-direction:column;justify-content:center}.ico{font-size:27px}.label{font-size:14px;color:#d7d0c2;margin:4px 0}.stat strong{font-size:clamp(21px,6vw,29px);color:var(--green);direction:ltr}.stat.reserve strong{color:var(--gold)}
 .section{padding:15px;margin-top:13px}.section h2{margin:0 0 11px;color:var(--gold);font-size:17px}.row{display:flex;justify-content:space-between;gap:9px;padding:9px 0;border-bottom:1px solid #ffffff18;color:#d6d1c5;font-size:13px}.row b{color:#f7dfaa;direction:ltr;white-space:nowrap}.buttons{display:grid;grid-template-columns:1fr 1fr;gap:9px;margin-top:12px}.action,.percent{padding:12px 6px;border-radius:13px;background:linear-gradient(145deg,#2b2110,#0a0a08);border:1px solid #bd8a35;color:#f4d28a;font-weight:800;font-size:14px}.action.danger{border-color:#a83e3e;color:#ff7c7c}.withdraw-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:7px;margin-top:12px}.percent{padding:11px 2px}.percent:disabled{opacity:.35}.position{padding:10px 0;border-bottom:1px solid #ffffff18;font-size:13px}.position b{color:var(--gold)}.note{text-align:center;color:#aaa396;font-size:11px;padding:13px 4px}.toast{position:fixed;bottom:16px;left:12px;right:12px;max-width:520px;margin:auto;background:#18140c;border:1px solid #dcae4c;border-radius:13px;padding:12px;text-align:center;display:none;z-index:5}
+
+/* Branded home screen: all colored controls live inside the Mini App, not Telegram chat buttons. */
+.home-screen{max-width:560px;margin:auto;padding:5px 0 24px}
+.home-hero{border:1px solid #dca83f;border-radius:25px;padding:18px 13px;background:radial-gradient(circle at 50% 0,#51350d,#17120a 55%,#070807);box-shadow:0 0 0 3px #63420e,0 12px 28px #000,inset 0 0 24px #ffc34d22;text-align:center}
+.home-logo{font-size:62px;filter:drop-shadow(0 0 14px #ffbb3b)}
+.home-title{font-size:clamp(25px,7vw,34px);font-weight:900;color:#ffdc80;text-shadow:0 3px #754400,0 0 17px #ffb52d;margin:2px 0}
+.home-sub{color:#ddd;font-size:13px}.home-state{display:inline-block;margin-top:9px;border:1px solid #00d98a;color:#00f3a0;border-radius:20px;padding:6px 15px;background:#00351d}
+.home-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:15px}
+.home-tile{min-height:100px;border-radius:19px;border:1px solid #a97829;background:linear-gradient(145deg,#292116,#090a08);box-shadow:inset 0 0 18px #e9a62b20,0 6px 14px #000;padding:12px 8px;color:#f5d58e;text-align:center;font-family:inherit;font-weight:800;font-size:15px}
+.home-tile .tile-icon{display:block;font-size:31px;margin-bottom:5px;filter:drop-shadow(0 0 8px currentColor)}
+.home-tile.gold{border-color:#e9b74b;color:#ffdb79}.home-tile.green{border-color:#00a96a;color:#00efa0}.home-tile.blue{border-color:#397dbd;color:#78bdff}.home-tile.red{border-color:#a94242;color:#ff8585}.home-tile.purple{border-color:#8c58c6;color:#d0a1ff}
+.home-tile.wide{grid-column:1/-1;min-height:78px}.home-note{text-align:center;color:#aaa18e;font-size:11px;margin:13px 3px}
+#dashboard-screen{display:none}
 </style></head>
-<body><main class="app">
+<body>
+<section class="home-screen" id="home-screen">
+ <header class="home-hero"><div class="home-logo">🤖</div><h1 class="home-title">AI Crypto Hunter</h1><div class="home-sub">SMART TRADING BOT · مركز التحكم الذكي</div><div class="home-state">● النظام جاهز</div></header>
+ <div class="home-grid">
+  <button class="home-tile green wide" data-page="portfolio"><span class="tile-icon">🤖</span>التداول الآلي</button>
+  <button class="home-tile gold" data-page="markets"><span class="tile-icon">📊</span>أسعار السوق</button>
+  <button class="home-tile blue" data-page="radar"><span class="tile-icon">🛰️</span>رادار الفرص</button>
+  <button class="home-tile purple" data-page="signals"><span class="tile-icon">🎯</span>الإشارات</button>
+  <button class="home-tile blue" data-page="orderflow"><span class="tile-icon">🌊</span>تدفق الأوامر</button>
+  <button class="home-tile gold" data-page="backtest"><span class="tile-icon">🧪</span>الاختبارات</button>
+  <button class="home-tile purple" data-page="quant"><span class="tile-icon">⚖️</span>الاختبار الكمي</button>
+  <button class="home-tile green" data-page="performance"><span class="tile-icon">📈</span>الأداء</button>
+  <button class="home-tile gold" data-page="trades"><span class="tile-icon">📂</span>الصفقات</button>
+  <button class="home-tile red" data-page="alerts"><span class="tile-icon">🔔</span>التنبيهات</button>
+  <button class="home-tile wide" data-page="help"><span class="tile-icon">❔</span>المساعدة</button>
+ </div><div class="home-note">واجهة تحكم مرئية بألوان وأيقونات خاصة · التداول تجريبي فقط</div>
+</section>
+<div id="dashboard-screen"><main class="app">
 <header class="hero"><div class="top"><div class="bot">🤖</div><div class="brand"><h1>AI Crypto Hunter</h1><p>Smart Trading Bot · التداول الآلي</p></div><div class="status" id="status">● نشط</div></div><div class="market"><canvas id="chart"></canvas><div class="controls"><button class="iconbtn stop" id="pause" aria-label="إيقاف التداول">Ⅱ</button><button class="iconbtn" id="wallet" aria-label="المحفظة الاحتياطية">▣</button></div></div></header>
 <section class="panel balance"><div class="caption">إجمالي قيمة المحفظة التجريبية</div><div class="amount" id="equity">$—</div><div class="gain" id="pnl">+$— · —%</div></section>
 <div class="stats"><section class="panel stat"><div class="ico">📈</div><div class="label">ربح اليوم المحقق</div><strong id="daily">+$0.0000</strong></section><section class="panel stat reserve"><div class="ico">🛡️</div><div class="label">المحفظة الاحتياطية</div><strong id="reserve">$0.0000</strong></section></div>
 <section class="panel section"><h2>◈ تفاصيل التداول التجريبي</h2><div class="row"><span>الرصيد المتاح للتداول</span><b id="cash">$0.0000</b></div><div class="row"><span>قيمة الصفقات المفتوحة</span><b id="openValue">$0.0000</b></div><div class="row"><span>الربح/الخسارة المحققة</span><b id="realized">$0.0000</b></div><div class="row"><span>الربح/الخسارة غير المحققة</span><b id="unrealized">$0.0000</b></div><div class="row"><span>الصفقات المفتوحة / المغلقة</span><b id="counts">0 / 0</b></div><div class="buttons"><button class="action danger" id="stopText">Ⅱ إيقاف التداول</button><button class="action" id="resume">▶ استئناف التداول</button></div></section>
 <section class="panel section" id="withdraw"><h2>💰 سحب نسبة من الأرباح المحققة</h2><div class="row"><span>الأرباح الصافية المتاحة للسحب</span><b id="withdrawable">$0.0000</b></div><div class="withdraw-grid"><button class="percent" data-percent="10">10%</button><button class="percent" data-percent="25">25%</button><button class="percent" data-percent="50">50%</button><button class="percent" data-percent="100">100%</button></div><div class="note">التحويل من صافي الأرباح المحققة فقط إلى المحفظة الاحتياطية، ولا يوقف التداول التجريبي.</div></section>
 <section class="panel section"><h2>📊 الصفقات الجارية</h2><div id="positions" style="color:#aaa">لا توجد صفقات مفتوحة.</div></section>
-<div class="note">وضع تجريبي فقط · الأسعار من Binance Spot · لا توجد أوامر بأموال حقيقية.</div></main><div id="toast" class="toast"></div>
+<div class="note">وضع تجريبي فقط · الأسعار من Binance Spot · لا توجد أوامر بأموال حقيقية.</div></main></div><div id="toast" class="toast"></div>
 <script>
 (()=>{const tg=window.Telegram?.WebApp;tg?.ready();tg?.expand();const initData=tg?.initData||"";const $=id=>document.getElementById(id);const money=n=>"$"+Number(n||0).toFixed(4);const signed=n=>(n>=0?"+":"−")+money(Math.abs(n));function toast(s){$("toast").textContent=s;$("toast").style.display="block";setTimeout(()=>$("toast").style.display="none",3200)}
 async function api(action,extra={}){const r=await fetch("/api/dashboard",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({init_data:initData,action,...extra})});const j=await r.json();if(!r.ok||!j.ok)throw new Error(j.error||"تعذر تنفيذ الطلب");return j.data}
@@ -32,6 +62,13 @@ async function action(name,extra={}){try{const d=await api(name,extra);if(d.snap
 function toggle(){action(window.__paused?"resume":"pause")}
 $("pause").onclick=()=>action($("status").textContent.includes("متوقف")?"resume":"pause");$("stopText").onclick=()=>$("status").textContent.includes("متوقف")?action("resume"):action("pause");$("resume").onclick=()=>action("resume");$("wallet").onclick=()=>$("withdraw").scrollIntoView({behavior:"smooth",block:"center"});document.querySelectorAll("[data-percent]").forEach(b=>b.onclick=()=>{if(confirm("تحويل "+b.dataset.percent+"% من صافي الأرباح المحققة إلى المحفظة الاحتياطية؟"))action("withdraw_profit",{percent:Number(b.dataset.percent)})});
 function draw(){const c=$("chart"),x=c.getContext("2d"),w=c.clientWidth,h=c.clientHeight,d=window.devicePixelRatio||1;c.width=w*d;c.height=h*d;x.scale(d,d);x.strokeStyle="#80601f55";x.lineWidth=1;for(let y=20;y<h;y+=28){x.beginPath();x.moveTo(0,y);x.lineTo(w,y);x.stroke()}let p=h*.57;for(let i=0;i<39;i++){const a=8+i*(w-16)/39;p+=Math.sin(i*1.5)*5+(i%4===0?4:-1);const up=Math.sin(i*1.7)>-.15,t=Math.max(8,Math.min(h-20,p-12)),b=t+17+(i%4)*5;x.strokeStyle=x.fillStyle=up?"#00d889":"#f04444";x.beginPath();x.moveTo(a+3,t-8);x.lineTo(a+3,b+8);x.stroke();x.fillRect(a,t,6,Math.max(5,b-t))}x.strokeStyle="#ffc34d";x.lineWidth=2;x.beginPath();x.moveTo(w*.4,h*.82);x.quadraticCurveTo(w*.7,h*.5,w*.9,h*.15);x.stroke();x.fillStyle="#ffc34d";x.beginPath();x.moveTo(w*.9,h*.15);x.lineTo(w*.86,h*.18);x.lineTo(w*.89,h*.22);x.fill()}
-window.addEventListener("resize",draw);draw();refresh();setInterval(refresh,10000);
+
+document.querySelectorAll("[data-page]").forEach(btn=>btn.addEventListener("click",()=>{
+ const page=btn.dataset.page;
+ if(page==="portfolio"){document.getElementById("home-screen").style.display="none";document.getElementById("dashboard-screen").style.display="block";refresh();return;}
+ if(page==="help"){tg?.sendData("help");return;}
+ tg?.sendData("page:"+page);
+}));
+window.addEventListener("resize",draw);draw();setInterval(()=>{if(document.getElementById("dashboard-screen").style.display==="block")refresh()},10000);
 })();
 </script></body></html>
