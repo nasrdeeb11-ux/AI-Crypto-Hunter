@@ -289,6 +289,13 @@ class PaperEngine:
         self.db.execute("UPDATE accounts SET auto_enabled=? WHERE chat_id=?", (int(bool(enabled)), chat_id))
         self.db.commit()
 
+    def has_open_auto_positions(self, chat_id):
+        row = self.db.execute(
+            "SELECT 1 FROM positions WHERE chat_id=? AND status='OPEN' AND is_auto=1 LIMIT 1",
+            (chat_id,)
+        ).fetchone()
+        return row is not None
+
     def enabled_auto_accounts(self):
         return [int(row["chat_id"]) for row in self.db.execute(
             "SELECT DISTINCT a.chat_id FROM accounts a LEFT JOIN positions p "
