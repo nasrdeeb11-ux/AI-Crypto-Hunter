@@ -1,8 +1,8 @@
 import asyncio
 import logging
 import os
-from telegram import Update
-from telegram.ext import Application, CommandHandler, ContextTypes
+from telegram import Update, InlineKeyboardButton, InlineKeyboardMarkup
+from telegram.ext import Application, CommandHandler, CallbackQueryHandler, ContextTypes
 from dotenv import load_dotenv
 from simulator import PaperEngine
 from crypto_scanner import scan_market, format_report, get_market_tickers
@@ -17,6 +17,58 @@ DB_PATH = os.getenv("DB_PATH", "paper_trading.db")
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
 log = logging.getLogger("ai-trading-hunter")
 engine = PaperEngine(DB_PATH)
+
+
+
+def main_menu():
+    return InlineKeyboardMarkup([
+        [InlineKeyboardButton("📊 أسعار السوق", callback_data="cmd:markets"), InlineKeyboardButton("🎯 الإشارات", callback_data="cmd:cryptosignals")],
+        [InlineKeyboardButton("🧪 اختبار الاستراتيجيات", callback_data="menu:backtest"), InlineKeyboardButton("⚖️ الاختبار الكمي", callback_data="cmd:quantbacktest")],
+        [InlineKeyboardButton("🌊 تدفق الأوامر", callback_data="cmd:orderflow"), InlineKeyboardButton("💼 المحفظة", callback_data="cmd:portfolio")],
+        [InlineKeyboardButton("📈 الأداء", callback_data="cmd:performance"), InlineKeyboardButton("📂 الصفقات", callback_data="cmd:trades")],
+        [InlineKeyboardButton("🔔 تشغيل التنبيهات", callback_data="cmd:autostart"), InlineKeyboardButton("⏹ إيقاف التنبيهات", callback_data="cmd:autostop")],
+        [InlineKeyboardButton("❔ المساعدة", callback_data="cmd:help")]
+    ])
+
+
+def backtest_menu():
+    return InlineKeyboardMarkup([
+        [InlineKeyboardButton("BTC · ساعة · 500", callback_data="run:backtest:BTCUSDT:1h:500"),
+         InlineKeyboardButton("ETH · ساعة · 500", callback_data="run:backtest:ETHUSDT:1h:500")],
+        [InlineKeyboardButton("BTC · 15 دقيقة · 500", callback_data="run:backtest:BTCUSDT:15m:500")],
+        [InlineKeyboardButton("⬅️ القائمة الرئيسية", callback_data="menu:home")]
+    ])
+
+
+async def button_router(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    query = update.callback_query
+    if not query:
+        return
+    await query.answer()
+    data = query.data or ""
+    if not await guard(update):
+        return
+    if data == "menu:home":
+        await query.message.reply_text("🤖 القائمة الرئيسية — تداول تجريبي فقط.", reply_markup=main_menu())
+        return
+    if data == "menu:backtest":
+        await query.message.reply_text("اختر اختباراً تاريخياً:", reply_markup=backtest_menu())
+        return
+    if data.startswith("run:backtest:"):
+        context.args = data.split(":")[2:]
+        await backtest(update, context)
+        return
+    routes = {
+        "cmd:markets": markets, "cmd:cryptosignals": crypto_signals,
+        "cmd:quantbacktest": quantbacktest, "cmd:orderflow": orderflow,
+        "cmd:portfolio": portfolio, "cmd:performance": performance,
+        "cmd:trades": trades, "cmd:autostart": autostart,
+        "cmd:autostop": autostop, "cmd:help": help_cmd,
+    }
+    handler = routes.get(data)
+    if handler:
+        context.args = []
+        await handler(update, context)
 
 
 def allowed(update: Update) -> bool:
@@ -35,10 +87,9 @@ async def guard(update: Update) -> bool:
 async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if not await guard(update):
         return
-    await update.message.reply_text(
-        "🤖 AI CRYPTO HUNTER V2 — وضع التداول التجريبي فقط\n\n"
-        "بيانات السوق للقراءة والتحليل من Binance Spot؛ جميع الصفقات والأرصدة افتراضية.\n"
-        "لا توجد وظيفة لإرسال أوامر شراء أو بيع حقيقية. استخدم /help للأوامر."
+    await update.effective_message.reply_text(
+        "🤖 AI CRYPTO HUNTER V2\\nاختر الخدمة من القائمة. التداول التجريبي فقط؛ لا توجد أوامر تداول حقيقية.",
+        reply_markup=main_menu()
     )
 
 
@@ -187,26 +238,17 @@ async def autostop(update: Update, context: ContextTypes.DEFAULT_TYPE):
 async def help_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if not await guard(update):
         return
-    await update.message.reply_text(
-        "📚 أوامر AI CRYPTO HUNTER V2\n"
-        "/markets — أسعار حقيقية مباشرة من Binance Spot\n"
-        "/cryptosignals — أفضل فرص الشراء مع الأهداف والمخاطرة\n"
-        "/backtest [SYMBOL] [INTERVAL] [CANDLES] — مقارنة 3 استراتيجيات تاريخياً\n"
-        "مثال: /backtest BTCUSDT 1h 500\n"
-        "/quantbacktest [SYMBOL] [CANDLES] — مقارنة كمية مع سلم UP/DOWN لخمس دقائق (ورقي فقط)\n"
-        "مثال: /quantbacktest BTCUSDT 1000\n"
-        "/autostart — تشغيل الفحص الدوري والإشعارات\n"
-        "/autostop — إيقاف الفحص الدوري\n"
-        "/myid — عرض معرّف محادثتك\n"
-        "/paperbuy SYMBOL BUY AMOUNT — شراء افتراضي فقط\n"
-        "/portfolio — المحفظة الافتراضية\n"
-        "/trades — الصفقات الافتراضية المفتوحة\n"
-        "/sell POSITION_ID — إغلاق صفقة افتراضية\n"
-        "/performance — ملخص الأداء\n"
-        "/risk PERCENT — حد الصفقة كنسبة من الرصيد\n"
-        "/stop — إيقاف فتح الصفقات الافتراضية\n"
-        "/resume — استئناف المحاكاة\n"
-        "/resetdemo — إعادة المحفظة التجريبية إلى 1000"
+    await update.effective_message.reply_text(
+        "📚 الاختصارات\\n"
+        "/markets — أسعار السوق\\n/cryptosignals — الإشارات\\n"
+        "/backtest BTCUSDT 1h 500 — اختبار الاستراتيجيات\\n"
+        "/quantbacktest BTCUSDT 1000 — الاختبار الكمي\\n"
+        "/orderflow BTCUSDT 30 — تدفق الأوامر\\n"
+        "/portfolio — المحفظة | /trades — الصفقات\\n"
+        "/performance — الأداء | /autostart — التنبيهات\\n"
+        "/autostop — إيقاف التنبيهات\\n"
+        "للقائمة التفاعلية اكتب /start.",
+        reply_markup=main_menu()
     )
 
 
@@ -318,8 +360,8 @@ def main():
     if not TOKEN:
         raise SystemExit("Missing TELEGRAM_BOT_TOKEN environment variable")
     app = Application.builder().token(TOKEN).build()
-    for command, handler in [
-        ("start", start), ("help", help_cmd), ("myid", myid),
+    app.add_handler(CallbackQueryHandler(button_router))\n    for command, handler in [
+        ("start", start), ("help", help_cmd), ("myid", myid), ("menu", start),
         ("cryptosignals", crypto_signals), ("backtest", backtest), ("quantbacktest", quantbacktest),
         ("autostart", autostart), ("autostop", autostop), ("markets", markets), ("orderflow", orderflow),
         ("signals", signals), ("paperbuy", paperbuy), ("portfolio", portfolio),
