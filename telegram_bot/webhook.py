@@ -149,7 +149,8 @@ def main():
         raise SystemExit("Missing RENDER_EXTERNAL_URL environment variable")
 
     app = Application.builder().token(TOKEN).build()
-    app.add_handler(CallbackQueryHandler(bot.button_router))\n    app.add_handler(MessageHandler(filters.StatusUpdate.WEB_APP_DATA, webapp_data_handler))
+    app.add_handler(CallbackQueryHandler(bot.button_router))
+    app.add_handler(MessageHandler(filters.StatusUpdate.WEB_APP_DATA, webapp_data_handler))
 
     handlers = [
         ("start", bot.start), ("help", bot.help_cmd), ("myid", bot.myid),
