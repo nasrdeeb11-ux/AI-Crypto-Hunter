@@ -8,6 +8,12 @@ on:
     paths:
       - "telegram_bot/**"
       - ".github/workflows/python-tests.yml"
+  pull_request:
+    branches:
+      - main
+    paths:
+      - "telegram_bot/**"
+      - ".github/workflows/python-tests.yml"
   workflow_dispatch:
 
 jobs:
