@@ -397,9 +397,8 @@ async def portfolio(update: Update, context: ContextTypes.DEFAULT_TYPE):
     account = engine._account(chat_id)
     paused = bool(account["paused"])
     keyboard = InlineKeyboardMarkup([
-        [InlineKeyboardButton("⏸️", callback_data="trade:pause"),
-         InlineKeyboardButton("▶️", callback_data="trade:resume"),
-         InlineKeyboardButton("💰", callback_data="wallet:profits")],
+        [InlineKeyboardButton("⏸️ إيقاف", callback_data="trade:pause"),
+         InlineKeyboardButton("▶️ استئناف", callback_data="trade:resume")],
         [InlineKeyboardButton("💸 تحويل نصف الرصيد المتاح", callback_data="wallet:half"),
          InlineKeyboardButton("✍️ تحديد مبلغ", callback_data="wallet:custom")],
         [InlineKeyboardButton("⬅️ القائمة الرئيسية", callback_data="menu:home")],
