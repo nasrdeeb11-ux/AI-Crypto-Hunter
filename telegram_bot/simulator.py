@@ -85,9 +85,12 @@ class PaperEngine:
         amount = round(float(amount), 8)
         if amount <= 0:
             raise ValueError("مبلغ التحويل يجب أن يكون أكبر من صفر.")
+        self._account(chat_id)
         self.db.execute("BEGIN IMMEDIATE")
         try:
-            account = self._account(chat_id)
+            account = self.db.execute(
+                "SELECT balance FROM accounts WHERE chat_id=?", (chat_id,)
+            ).fetchone()
             available = float(account["balance"])
             if amount > available + 1e-8:
                 raise ValueError("المبلغ أكبر من الرصيد النقدي المتاح؛ أموال الصفقات المفتوحة محجوزة.")
