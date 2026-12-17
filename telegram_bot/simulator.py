@@ -38,6 +38,9 @@ class PaperEngine:
             self.db.execute("ALTER TABLE accounts ADD COLUMN auto_enabled INTEGER NOT NULL DEFAULT 0")
         if "auto_trade_amount" not in account_columns:
             self.db.execute("ALTER TABLE accounts ADD COLUMN auto_trade_amount REAL NOT NULL DEFAULT 20")
+        account_columns = {row["name"] for row in self.db.execute("PRAGMA table_info(accounts)")}
+        if "compound_balance" not in account_columns:
+            self.db.execute("ALTER TABLE accounts ADD COLUMN compound_balance REAL NOT NULL DEFAULT 0")
         self.db.execute("""
         CREATE TABLE IF NOT EXISTS profit_withdrawals(
           id INTEGER PRIMARY KEY AUTOINCREMENT, chat_id INTEGER NOT NULL,
@@ -169,11 +172,35 @@ class PaperEngine:
         price = self._price(row["market_id"])
         proceeds = row["shares"] * price
         pnl = proceeds - row["stake"]
-        self.db.execute("UPDATE accounts SET balance=balance+? WHERE chat_id=?", (proceeds, chat_id))
-        self.db.execute("UPDATE positions SET status='CLOSED',pnl=?,closed_at=? WHERE id=?", (pnl, datetime.now(timezone.utc).isoformat(), position_id))
+        # Conservative paper estimate: 0.10% entry fee + 0.10% exit fee
+        # + 0.05% exit slippage. These are estimates, not guaranteed execution costs.
+        entry_fee = float(row["stake"]) * 0.001
+        exit_fee = proceeds * 0.001
+        slippage = proceeds * 0.0005
+        net_proceeds = max(0.0, proceeds - entry_fee - exit_fee - slippage)
+        pnl = net_proceeds - float(row["stake"])
+        self.db.execute("UPDATE accounts SET balance=balance+? WHERE chat_id=?", (net_proceeds, chat_id))
+        split_note = ""
+        if bool(row["is_auto"]):
+            if pnl > 0:
+                reserve_part = round(pnl * 0.5, 8)
+                compound_part = round(pnl - reserve_part, 8)
+                self.db.execute("INSERT OR IGNORE INTO reserved_wallets(chat_id) VALUES(?)", (chat_id,))
+                self.db.execute("UPDATE accounts SET balance=balance-?, compound_balance=compound_balance+? WHERE chat_id=?",
+                                (reserve_part, compound_part, chat_id))
+                self.db.execute("UPDATE reserved_wallets SET balance=balance+? WHERE chat_id=?",
+                                (reserve_part, chat_id))
+                split_note = (f"\nتقسيم صافي الربح: {reserve_part:.4f} USDT للمحفظة المحجوزة "
+                              f"+ {compound_part:.4f} USDT تُضاف للصفقة الآلية التالية.")
+            else:
+                self.db.execute("UPDATE accounts SET compound_balance=0 WHERE chat_id=?", (chat_id,))
+                split_note = "\nلم يتحقق ربح صافٍ؛ أُوقف التراكم مؤقتاً ولم تُستخدم المحفظة المحجوزة."
+        self.db.execute("UPDATE positions SET status='CLOSED',pnl=?,closed_at=? WHERE id=?",
+                        (pnl, datetime.now(timezone.utc).isoformat(), position_id))
         self.db.commit()
         return (f"تم إغلاق الصفقة الافتراضية #{position_id}\nسعر Binance عند الإغلاق: {price:.10g} USDT\n"
-                f"العائد: {proceeds:.2f} USDT\nالربح/الخسارة: {pnl:+.2f} USDT افتراضية")
+                f"العائد بعد تقدير الرسوم والانزلاق: {net_proceeds:.2f} USDT\n"
+                f"الربح/الخسارة الصافي التقديري: {pnl:+.4f} USDT افتراضية{split_note}")
 
     def performance(self, chat_id, now=None):
         account = self._account(chat_id)
@@ -337,8 +364,10 @@ class PaperEngine:
                 continue
             stop = position["stop_loss"]
             target = position["take_profit"]
+            gross = float(position["shares"]) * price
+            estimated_net = gross - (float(position["stake"]) * 0.001) - (gross * 0.0015) - float(position["stake"])
             reason = "وقف الخسارة" if stop is not None and price <= stop else (
-                "هدف الربح" if target is not None and price >= target else None
+                "هدف الربح الصافي" if target is not None and price >= target and estimated_net > 0 else None
             )
             if reason:
                 result = self.sell(chat_id, int(position["id"]))
@@ -381,10 +410,11 @@ class PaperEngine:
                         continue
                     try:
                         mark = get_spot_price(position["market_id"])
-                        gross_pnl = float(position["shares"]) * mark - float(position["stake"])
-                        # Require a small positive buffer to reduce churn around break-even.
-                        if gross_pnl > float(position["stake"]) * 0.002:
-                            profitable.append((gross_pnl, position))
+                        gross = float(position["shares"]) * mark
+                        net_pnl = gross - float(position["stake"]) * 0.001 - gross * 0.0015 - float(position["stake"])
+                        # Rotate only when estimated net proceeds remain positive after fees/slippage.
+                        if net_pnl > 0:
+                            profitable.append((net_pnl, position))
                     except Exception:
                         continue
                 if profitable:
@@ -415,7 +445,8 @@ class PaperEngine:
             if symbol in open_symbols:
                 continue
             balance = self.portfolio_balance(chat_id)
-            stake = round(float(account["auto_trade_amount"]), 8)
+            compound_bonus = float(account["compound_balance"])
+            stake = round(float(account["auto_trade_amount"]) + compound_bonus, 8)
             if stake <= 0 or stake > balance:
                 events.append(
                     f"⏸️ لم تُفتح صفقة {symbol}: المبلغ الذي حددته ({stake:.2f} USDT) "
@@ -433,7 +464,9 @@ class PaperEngine:
                         "UPDATE positions SET stop_loss=?,take_profit=?,is_auto=1 WHERE id=?",
                         (float(candidate["stop_loss"]), float(candidate["targets"][1]), int(row["id"]))
                     )
+                    self.db.execute("UPDATE accounts SET compound_balance=0 WHERE chat_id=?", (chat_id,))
                     self.db.commit()
+                    account = self._account(chat_id)
                     open_symbols.add(symbol)
                     events.append(
                         f"🤖 فتح آلي افتراضي #{row['id']} — {symbol}\n"
