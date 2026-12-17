@@ -88,7 +88,7 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if not await guard(update):
         return
     await update.effective_message.reply_text(
-        "🤖 AI CRYPTO HUNTER V2\\nاختر الخدمة من القائمة. التداول التجريبي فقط؛ لا توجد أوامر تداول حقيقية.",
+        "🤖 AI CRYPTO HUNTER V2\nاختر الخدمة من القائمة. التداول التجريبي فقط؛ لا توجد أوامر تداول حقيقية.",
         reply_markup=main_menu()
     )
 
@@ -239,14 +239,14 @@ async def help_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if not await guard(update):
         return
     await update.effective_message.reply_text(
-        "📚 الاختصارات\\n"
-        "/markets — أسعار السوق\\n/cryptosignals — الإشارات\\n"
-        "/backtest BTCUSDT 1h 500 — اختبار الاستراتيجيات\\n"
-        "/quantbacktest BTCUSDT 1000 — الاختبار الكمي\\n"
-        "/orderflow BTCUSDT 30 — تدفق الأوامر\\n"
-        "/portfolio — المحفظة | /trades — الصفقات\\n"
-        "/performance — الأداء | /autostart — التنبيهات\\n"
-        "/autostop — إيقاف التنبيهات\\n"
+        "📚 الاختصارات\n"
+        "/markets — أسعار السوق\n/cryptosignals — الإشارات\n"
+        "/backtest BTCUSDT 1h 500 — اختبار الاستراتيجيات\n"
+        "/quantbacktest BTCUSDT 1000 — الاختبار الكمي\n"
+        "/orderflow BTCUSDT 30 — تدفق الأوامر\n"
+        "/portfolio — المحفظة | /trades — الصفقات\n"
+        "/performance — الأداء | /autostart — التنبيهات\n"
+        "/autostop — إيقاف التنبيهات\n"
         "للقائمة التفاعلية اكتب /start.",
         reply_markup=main_menu()
     )
