@@ -9,6 +9,7 @@ from crypto_scanner import scan_market, format_report, get_market_tickers
 from backtester import fetch_closed_klines, compare_strategies, format_comparison
 from binary_market_maker import simulate_binary_ladder, format_quant_comparison
 from orderflow import collect_orderflow, format_orderflow_report
+from opportunity_radar import run_radar
 
 load_dotenv()
 TOKEN = os.getenv("TELEGRAM_BOT_TOKEN", "").strip()
@@ -23,6 +24,7 @@ engine = PaperEngine(DB_PATH)
 def main_menu():
     return InlineKeyboardMarkup([
         [InlineKeyboardButton("📊 أسعار السوق  »", callback_data="page:markets")],
+        [InlineKeyboardButton("🛰️ رادار الفرص  »", callback_data="page:radar")],
         [InlineKeyboardButton("🎯 الإشارات  »", callback_data="page:signals"),
          InlineKeyboardButton("🌊 تدفق الأوامر  »", callback_data="page:orderflow")],
         [InlineKeyboardButton("🧪 الاختبارات  »", callback_data="page:backtest"),
@@ -38,6 +40,7 @@ def main_menu():
 SECTION_PAGES = {
     "markets": ("📊 أسعار السوق", "عرض أسعار Binance Spot وتغير 24 ساعة وحجم التداول.", "cmd:markets", "عرض الأسعار"),
     "signals": ("🎯 الإشارات", "فحص أزواج USDT وعرض المؤشرات الفنية والإشارات المحتملة.", "cmd:cryptosignals", "فحص السوق"),
+    "radar": ("🛰️ رادار صيد الفرص", "يمسح أزواج USDT السائلة ويرتب فرص الصعود المحتملة مع تحذيرات الهبوط.", "cmd:radar", "ابدأ المسح"),
     "orderflow": ("🌊 تدفق الأوامر", "تحليل دفتر الأوامر والصفقات العامة لتقدير ضغط الشراء والبيع. المؤشرات تقريبية وليست Bookmap الأصلي.", "cmd:orderflow", "تحليل BTCUSDT"),
     "backtest": ("🧪 الاختبارات التاريخية", "اختبار الاستراتيجيات على بيانات تاريخية مع مقارنة النتائج.", "menu:backtest", "اختيار الاختبار"),
     "quant": ("⚖️ الاختبار الكمي", "مقارنة استراتيجيات الاتجاه مع محاكاة سلم UP/DOWN. محاكاة فقط.", "cmd:quantbacktest", "تشغيل المقارنة"),
@@ -92,7 +95,7 @@ async def button_router(update: Update, context: ContextTypes.DEFAULT_TYPE):
         await backtest(update, context)
         return
     routes = {
-        "cmd:markets": markets, "cmd:cryptosignals": crypto_signals,
+        "cmd:markets": markets, "cmd:cryptosignals": crypto_signals, "cmd:radar": radar,
         "cmd:quantbacktest": quantbacktest, "cmd:orderflow": orderflow,
         "cmd:portfolio": portfolio, "cmd:performance": performance,
         "cmd:trades": trades, "cmd:autostart": autostart,
@@ -144,6 +147,29 @@ async def crypto_signals(update: Update, context: ContextTypes.DEFAULT_TYPE):
     except Exception as exc:
         log.exception("Live crypto scan failed")
         await message.edit_text(f"تعذر إكمال الفحص الآن: {exc}\nحاول لاحقاً.")
+
+
+async def radar(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    if not await guard(update):
+        return
+    raw_limit = context.args[0] if context.args else "8"
+    try:
+        limit = int(raw_limit)
+        if not 1 <= limit <= 10:
+            raise ValueError
+    except ValueError:
+        await update.effective_message.reply_text("الصيغة: /radar 8 — عدد النتائج من 1 إلى 10.")
+        return
+    message = await update.effective_message.reply_text(
+        "⏳ رادار AI Hunter يمسح أزواج USDT السائلة ويقيّم الإشارات الفنية...\n"
+        "قد يستغرق الفحص بعض الوقت. تداول تجريبي فقط."
+    )
+    try:
+        _, _, report = await asyncio.to_thread(run_radar, limit)
+        await message.edit_text(report)
+    except Exception as exc:
+        log.exception("Opportunity radar scan failed")
+        await message.edit_text(f"تعذر إكمال مسح الرادار: {exc}")
 
 
 async def backtest(update: Update, context: ContextTypes.DEFAULT_TYPE):
@@ -276,6 +302,7 @@ async def help_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE):
         "/markets — أسعار السوق\n/cryptosignals — الإشارات\n"
         "/backtest BTCUSDT 1h 500 — اختبار الاستراتيجيات\n"
         "/quantbacktest BTCUSDT 1000 — الاختبار الكمي\n"
+        "/radar 8 — رادار صيد الفرص\n"
         "/orderflow BTCUSDT 30 — تدفق الأوامر\n"
         "/portfolio — المحفظة | /trades — الصفقات\n"
         "/performance — الأداء | /autostart — التنبيهات\n"
@@ -397,7 +424,7 @@ def main():
     app.add_handler(CallbackQueryHandler(button_router))
     for command, handler in [
         ("start", start), ("help", help_cmd), ("myid", myid), ("menu", start),
-        ("cryptosignals", crypto_signals), ("backtest", backtest), ("quantbacktest", quantbacktest),
+        ("cryptosignals", crypto_signals), ("radar", radar), ("backtest", backtest), ("quantbacktest", quantbacktest),
         ("autostart", autostart), ("autostop", autostop), ("markets", markets), ("orderflow", orderflow),
         ("signals", signals), ("paperbuy", paperbuy), ("portfolio", portfolio),
         ("trades", trades), ("sell", sell), ("performance", performance),
