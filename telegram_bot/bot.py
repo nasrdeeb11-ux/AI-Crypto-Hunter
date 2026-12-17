@@ -96,8 +96,17 @@ async def button_router(update: Update, context: ContextTypes.DEFAULT_TYPE):
         await portfolio(update, context)
         return
     if data == "trade:resume":
-        engine.set_paused(update.effective_chat.id, False)
-        await query.message.reply_text("▶️ استؤنف التداول التجريبي.")
+        chat_id = update.effective_chat.id
+        if context.job_queue is None:
+            await query.message.reply_text("تعذر استئناف المحرك: خدمة الجدولة غير متاحة حالياً.")
+            return
+        engine.set_paused(chat_id, False)
+        engine.set_auto_enabled(chat_id, True)
+        schedule_auto_trade(context.application, chat_id)
+        await query.message.reply_text(
+            "▶️ استؤنف التداول التجريبي، وأُعيد تشغيل الرادار وفحص السوق تلقائياً. "
+            "سيبدأ أول فحص خلال ثوانٍ ثم يتكرر كل 5 دقائق. الصفقات افتراضية فقط."
+        )
         await portfolio(update, context)
         return
     if data == "menu:backtest":
