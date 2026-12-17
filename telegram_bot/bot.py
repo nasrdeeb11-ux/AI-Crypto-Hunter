@@ -8,6 +8,7 @@ from simulator import PaperEngine
 from crypto_scanner import scan_market, format_report, get_market_tickers
 from backtester import fetch_closed_klines, compare_strategies, format_comparison
 from binary_market_maker import simulate_binary_ladder, format_quant_comparison
+from orderflow import collect_orderflow, format_orderflow_report
 
 load_dotenv()
 TOKEN = os.getenv("TELEGRAM_BOT_TOKEN", "").strip()
@@ -111,6 +112,29 @@ async def quantbacktest(update: Update, context: ContextTypes.DEFAULT_TYPE):
         log.exception("Quantitative paper comparison failed")
         await message.edit_text(f"تعذر إكمال المقارنة الكمية: {exc}")
 
+
+
+async def orderflow(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    if not await guard(update):
+        return
+    symbol = context.args[0].upper() if context.args else "BTCUSDT"
+    raw_seconds = context.args[1] if len(context.args) > 1 else "30"
+    try:
+        seconds = int(raw_seconds)
+        if not 10 <= seconds <= 60:
+            raise ValueError
+    except ValueError:
+        await update.effective_message.reply_text("الصيغة: /orderflow BTCUSDT 30 — مدة الرصد من 10 إلى 60 ثانية.")
+        return
+    message = await update.effective_message.reply_text(
+        f"⏳ أتصل ببيانات Binance العامة وأحلل دفتر الأوامر والصفقات لـ {symbol} لمدة {seconds} ثانية. تحليل ورقي فقط..."
+    )
+    try:
+        metrics = await collect_orderflow(symbol, seconds)
+        await message.edit_text(format_orderflow_report(metrics))
+    except Exception as exc:
+        log.exception("Live Binance order-flow analysis failed")
+        await message.edit_text(f"تعذر تحليل تدفق الأوامر: {exc}")
 
 async def scheduled_scan(context: ContextTypes.DEFAULT_TYPE):
     chat_id = context.job.chat_id
@@ -297,7 +321,7 @@ def main():
     for command, handler in [
         ("start", start), ("help", help_cmd), ("myid", myid),
         ("cryptosignals", crypto_signals), ("backtest", backtest), ("quantbacktest", quantbacktest),
-        ("autostart", autostart), ("autostop", autostop), ("markets", markets),
+        ("autostart", autostart), ("autostop", autostop), ("markets", markets), ("orderflow", orderflow),
         ("signals", signals), ("paperbuy", paperbuy), ("portfolio", portfolio),
         ("trades", trades), ("sell", sell), ("performance", performance),
         ("risk", risk), ("stop", stop), ("resume", resume), ("resetdemo", resetdemo)
