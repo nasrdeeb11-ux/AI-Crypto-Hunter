@@ -14,7 +14,8 @@ from opportunity_radar import run_radar
 load_dotenv()
 TOKEN = os.getenv("TELEGRAM_BOT_TOKEN", "").strip()
 ADMIN_CHAT_ID = os.getenv("ADMIN_CHAT_ID", "").strip()
-DB_PATH = os.getenv("DB_PATH", "paper_trading.db")\nWEBAPP_URL = os.getenv("RENDER_EXTERNAL_URL", "").strip().rstrip("/") + "/app" if os.getenv("RENDER_EXTERNAL_URL", "").strip() else ""
+DB_PATH = os.getenv("DB_PATH", "paper_trading.db")
+WEBAPP_URL = os.getenv("RENDER_EXTERNAL_URL", "").strip().rstrip("/") + "/app" if os.getenv("RENDER_EXTERNAL_URL", "").strip() else ""
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
 log = logging.getLogger("ai-trading-hunter")
 engine = PaperEngine(DB_PATH)
@@ -410,10 +411,10 @@ async def portfolio(update: Update, context: ContextTypes.DEFAULT_TYPE):
     ])
     status = "⏸️ متوقف" if paused else "🟢 نشط"
     dashboard = (
-        "🤖 AI CRYPTO HUNTER — التداول الآلي\\n"
-        f"الحالة: {status}\\n\\n"
+        "🤖 AI CRYPTO HUNTER — التداول الآلي\n"
+        f"الحالة: {status}\n\n"
         + engine.portfolio(chat_id)
-        + "\\n\\nافتح لوحة الهاتف للحصول على الواجهة الرسومية التفاعلية. "
+        + "\n\nافتح لوحة الهاتف للحصول على الواجهة الرسومية التفاعلية. "
         "الأرصدة من المحاكاة التجريبية فقط."
     )
     await update.effective_message.reply_text(dashboard, reply_markup=InlineKeyboardMarkup(rows))
