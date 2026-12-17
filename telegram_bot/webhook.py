@@ -11,7 +11,7 @@ from urllib.parse import parse_qsl
 import telegram.ext._updater as ptb_updater
 import tornado.web
 from telegram import Update
-from telegram.ext import Application, CommandHandler
+from telegram.ext import Application, CallbackQueryHandler, CommandHandler
 from telegram.ext._utils.webhookhandler import WebhookAppClass
 
 import bot
@@ -129,10 +129,14 @@ def main():
         raise SystemExit("Missing RENDER_EXTERNAL_URL environment variable")
 
     app = Application.builder().token(TOKEN).build()
+    app.add_handler(CallbackQueryHandler(bot.button_router))
 
     handlers = [
         ("start", bot.start), ("help", bot.help_cmd), ("myid", bot.myid),
-        ("cryptosignals", bot.crypto_signals), ("autostart", bot.autostart),
+        ("cryptosignals", bot.crypto_signals), ("radar", bot.radar),
+        ("backtest", bot.backtest), ("quantbacktest", bot.quantbacktest),
+        ("orderflow", bot.orderflow), ("withdraw", bot.withdraw),
+        ("autostart", bot.autostart),
         ("autostop", bot.autostop), ("markets", bot.markets),
         ("signals", bot.signals), ("paperbuy", bot.paperbuy), ("portfolio", bot.portfolio),
         ("trades", bot.trades), ("sell", bot.sell), ("performance", bot.performance),
