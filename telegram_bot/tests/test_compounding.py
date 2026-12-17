@@ -2,6 +2,7 @@ import unittest
 
 from compounding import (
     allocate_realized_result,
+    withdraw_to_wallet,
     plan_paper_target,
     select_profit_target,
 )
@@ -37,6 +38,22 @@ class AdaptiveCompoundingTests(unittest.TestCase):
             self.assertEqual(result.next_stake, 1.0)
             self.assertEqual(result.reinvested, 0.0)
             self.assertEqual(result.wallet_reserve, 0.0)
+
+    def test_manual_withdrawal_moves_selected_amount_to_wallet(self):
+        result = withdraw_to_wallet(10.0, 1.5, 5.0)
+        self.assertEqual(result.trading_balance, 5.0)
+        self.assertEqual(result.wallet_balance, 6.5)
+        self.assertEqual(result.withdrawn, 5.0)
+
+    def test_manual_withdrawal_preserves_locked_open_position(self):
+        result = withdraw_to_wallet(10.0, 0.0, 4.0, locked_amount=2.0)
+        self.assertEqual(result.trading_balance, 6.0)
+        with self.assertRaises(ValueError):
+            withdraw_to_wallet(10.0, 0.0, 9.0, locked_amount=2.0)
+
+    def test_manual_withdrawal_rejects_nonpositive_amount(self):
+        with self.assertRaises(ValueError):
+            withdraw_to_wallet(10.0, 0.0, 0.0)
 
     def test_invalid_stake_rejected(self):
         with self.assertRaises(ValueError):
