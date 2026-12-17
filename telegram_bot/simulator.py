@@ -395,7 +395,7 @@ class PaperEngine:
                             f"🔄 تدوير ذكي: أُغلقت الصفقة الافتراضية "
                             f"#{position_to_rotate['id']} ({position_to_rotate['market_id']}) "
                             f"بعد تحقق هامش ربح موجب، لإفساح المجال لفرصة "
-                            f"{next_symbol} بدرجة {float(best_candidate['score']):.1f}/100.\\n"
+                            f"{next_symbol} بدرجة {float(best_candidate['score']):.1f}/100.\n"
                             f"{closed_message}"
                         )
                         current = self.db.execute(
