@@ -1,6 +1,6 @@
 import unittest
 
-from telegram_bot import bot
+import bot
 
 
 class TelegramMenuTests(unittest.TestCase):
