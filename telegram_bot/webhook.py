@@ -1,5 +1,11 @@
+import asyncio
+import hashlib
+import hmac
+import json
 import logging
 import os
+from pathlib import Path
+from urllib.parse import parse_qsl
 
 import telegram.ext._updater as ptb_updater
 import tornado.web
@@ -33,7 +39,7 @@ class HealthWebhookApp(WebhookAppClass):
 
     def __init__(self, webhook_path, bot, update_queue, secret_token=None):
         super().__init__(webhook_path, bot, update_queue, secret_token)
-        self.add_handlers(r".*$", [(r"/health/?", HealthHandler)])
+        self.add_handlers(r".*$", [(r"/health/?", HealthHandler), (r"/app/?", MiniAppHandler), (r"/api/dashboard/?", DashboardAPIHandler)])
 
 
 # PTB's run_webhook creates its Tornado app through this module-level class.
