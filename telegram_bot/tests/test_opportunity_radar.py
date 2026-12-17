@@ -30,6 +30,10 @@ class OpportunityRadarTests(unittest.TestCase):
         self.assertIn("تداول تجريبي فقط", report)
         self.assertIn("تعذر فحص 1 زوجاً", report)
 
+    def test_report_shows_adaptive_target_for_bullish_candidate(self):
+        report = format_radar_report([row('AAAUSDT', 'شراء محتمل', 75, 10)], [])
+        self.assertIn('هدف محاكاة متغير: 4%', report)
+
     def test_empty_radar_does_not_invent_candidates(self):
         report = format_radar_report([], [])
         self.assertIn("لا توجد فرصة صعود", report)
