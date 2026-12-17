@@ -1,0 +1,28 @@
+name: Paper auto-trading tests
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "telegram_bot/**"
+      - ".github/workflows/test-paper-auto-trading.yml"
+  pull_request:
+    paths:
+      - "telegram_bot/**"
+      - ".github/workflows/test-paper-auto-trading.yml"
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install dependencies
+        run: pip install -r telegram_bot/requirements.txt
+      - name: Compile Python modules
+        run: python -m compileall -q telegram_bot
+      - name: Run paper auto-trading tests
+        working-directory: telegram_bot
+        run: python -m unittest -v test_auto_trading.py
