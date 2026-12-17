@@ -1,4 +1,5 @@
 """Paper-trading engine using live Binance Spot prices; balances and orders remain virtual."""
+import math
 import sqlite3
 from datetime import datetime, timezone
 
@@ -82,9 +83,10 @@ class PaperEngine:
 
     def withdraw_to_reserved_wallet(self, chat_id, amount):
         """Transfer available paper cash to a separate ledger without pausing trading."""
-        amount = round(float(amount), 8)
-        if amount <= 0:
+        amount = float(amount)
+        if not math.isfinite(amount) or amount <= 0:
             raise ValueError("مبلغ التحويل يجب أن يكون أكبر من صفر.")
+        amount = round(amount, 8)
         self._account(chat_id)
         self.db.execute("BEGIN IMMEDIATE")
         try:
