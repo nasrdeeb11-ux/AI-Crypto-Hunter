@@ -492,9 +492,18 @@ class PaperEngine:
         if hold_for_current_trade:
             return events
 
-        for candidate in candidates:
-            if len(open_symbols) >= 3:
-                break
+        # Keep automatic trading strictly to one open paper position per account.
+        # Existing positions are managed by their protective exits above; never
+        # open another position until every prior automatic position is closed.
+        remaining_auto = self.db.execute(
+            "SELECT 1 FROM positions WHERE chat_id=? AND status='OPEN' AND is_auto=1 LIMIT 1",
+            (chat_id,)
+        ).fetchone()
+        if remaining_auto:
+            return events
+
+        # Select only the highest-ranked eligible opportunity for this cycle.
+        for candidate in candidates[:1]:
             symbol = str(candidate["symbol"]).upper()
             if symbol in open_symbols:
                 continue
