@@ -21,13 +21,20 @@ engine = PaperEngine(DB_PATH)
 
 
 def main_menu():
+    # Telegram buttons have fixed sizing; apply the golden-ratio idea through
+    # visual hierarchy and Fibonacci-sized groups rather than fake pixel sizing.
     return InlineKeyboardMarkup([
-        [InlineKeyboardButton("📊 أسعار السوق", callback_data="cmd:markets"), InlineKeyboardButton("🎯 الإشارات", callback_data="cmd:cryptosignals")],
-        [InlineKeyboardButton("🧪 اختبار الاستراتيجيات", callback_data="menu:backtest"), InlineKeyboardButton("⚖️ الاختبار الكمي", callback_data="cmd:quantbacktest")],
-        [InlineKeyboardButton("🌊 تدفق الأوامر", callback_data="cmd:orderflow"), InlineKeyboardButton("💼 المحفظة", callback_data="cmd:portfolio")],
-        [InlineKeyboardButton("📈 الأداء", callback_data="cmd:performance"), InlineKeyboardButton("📂 الصفقات", callback_data="cmd:trades")],
-        [InlineKeyboardButton("🔔 تشغيل التنبيهات", callback_data="cmd:autostart"), InlineKeyboardButton("⏹ إيقاف التنبيهات", callback_data="cmd:autostop")],
-        [InlineKeyboardButton("❔ المساعدة", callback_data="cmd:help")]
+        [InlineKeyboardButton("📊 أسعار السوق", callback_data="cmd:markets")],
+        [InlineKeyboardButton("🎯 الإشارات", callback_data="cmd:cryptosignals"),
+         InlineKeyboardButton("🌊 تدفق الأوامر", callback_data="cmd:orderflow")],
+        [InlineKeyboardButton("🧪 اختبار الاستراتيجيات", callback_data="menu:backtest"),
+         InlineKeyboardButton("⚖️ الاختبار الكمي", callback_data="cmd:quantbacktest")],
+        [InlineKeyboardButton("💼 المحفظة", callback_data="cmd:portfolio"),
+         InlineKeyboardButton("📈 الأداء", callback_data="cmd:performance")],
+        [InlineKeyboardButton("📂 الصفقات", callback_data="cmd:trades"),
+         InlineKeyboardButton("🔔 تشغيل التنبيهات", callback_data="cmd:autostart")],
+        [InlineKeyboardButton("⏹ إيقاف التنبيهات", callback_data="cmd:autostop"),
+         InlineKeyboardButton("❔ المساعدة", callback_data="cmd:help")]
     ])
 
 
@@ -360,7 +367,9 @@ def main():
     if not TOKEN:
         raise SystemExit("Missing TELEGRAM_BOT_TOKEN environment variable")
     app = Application.builder().token(TOKEN).build()
-    app.add_handler(CallbackQueryHandler(button_router))\n    for command, handler in [
+    # Fibonacci-inspired hierarchy: one primary action, then paired analysis shortcuts.
+    app.add_handler(CallbackQueryHandler(button_router))
+    for command, handler in [
         ("start", start), ("help", help_cmd), ("myid", myid), ("menu", start),
         ("cryptosignals", crypto_signals), ("backtest", backtest), ("quantbacktest", quantbacktest),
         ("autostart", autostart), ("autostop", autostop), ("markets", markets), ("orderflow", orderflow),
