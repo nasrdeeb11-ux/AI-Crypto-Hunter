@@ -79,7 +79,9 @@ class DashboardAPIHandler(tornado.web.RequestHandler):
     async def post(self):
         try:
             payload = json.loads(self.request.body or b"{}")
-            chat_id = validate_webapp_init_data(payload.get("init_data", ""))
+            init_data = payload.get("init_data", "")
+            log.warning("Mini App auth diagnostics: init_data_present=%s init_data_length=%s bot_token_present=%s", bool(init_data), len(init_data) if isinstance(init_data, str) else -1, bool(TOKEN))
+            chat_id = validate_webapp_init_data(init_data)
             action = payload.get("action", "refresh")
             if action == "pause":
                 bot.engine.set_paused(chat_id, True)
