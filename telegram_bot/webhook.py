@@ -17,6 +17,10 @@ from telegram.ext._utils.webhookhandler import WebhookAppClass
 import bot
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
+# httpx logs full Telegram Bot API URLs at INFO, which contain the bot token.
+# Keep those URLs out of Render logs; never expose credentials in request logs.
+logging.getLogger("httpx").setLevel(logging.WARNING)
+logging.getLogger("httpcore").setLevel(logging.WARNING)
 log = logging.getLogger("ai-trading-hunter-webhook")
 
 TOKEN = os.getenv("TELEGRAM_BOT_TOKEN", "").strip()
