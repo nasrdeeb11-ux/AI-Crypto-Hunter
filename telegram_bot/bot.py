@@ -291,6 +291,68 @@ async def scheduled_scan(context: ContextTypes.DEFAULT_TYPE):
         await context.bot.send_message(chat_id=chat_id, text="تعذر إكمال الفحص الدوري؛ سيُعاد المحاولة في الموعد التالي.")
 
 
+async def auto_trade_tick(context: ContextTypes.DEFAULT_TYPE):
+    chat_id = context.job.chat_id
+    try:
+        events = await asyncio.to_thread(engine.auto_cycle, chat_id)
+        for event in events:
+            await context.bot.send_message(chat_id=chat_id, text=event)
+    except Exception:
+        log.exception("Paper auto-trading cycle failed for chat %s", chat_id)
+
+
+def schedule_auto_trade(application, chat_id):
+    job_name = f"paper_auto_trade_{chat_id}"
+    for job in application.job_queue.get_jobs_by_name(job_name):
+        job.schedule_removal()
+    application.job_queue.run_repeating(
+        auto_trade_tick, interval=300, first=5, chat_id=chat_id, name=job_name
+    )
+
+
+async def restore_auto_jobs(application: Application):
+    """Restore users' explicitly enabled paper auto-trading jobs after a restart."""
+    if application.job_queue is None:
+        log.error("JobQueue unavailable; paper auto-trading jobs cannot be restored")
+        return
+    enabled = engine.enabled_auto_accounts()
+    for chat_id in enabled:
+        schedule_auto_trade(application, chat_id)
+    log.info("Restored paper auto-trading jobs for %s accounts", len(enabled))
+
+
+async def autotradeon(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    if not await guard(update):
+        return
+    if context.job_queue is None:
+        await update.effective_message.reply_text("ميزة الجدولة غير متاحة حالياً.")
+        return
+    chat_id = update.effective_chat.id
+    engine.set_auto_enabled(chat_id, True)
+    schedule_auto_trade(context.application, chat_id)
+    await update.effective_message.reply_text(
+        "🤖 تم تشغيل محرك التداول الآلي التجريبي. يفحص السوق كل 5 دقائق، "
+        "ويفتح صفقات افتراضية فقط عند تحقق الشروط. الحد الأقصى 3 صفقات مفتوحة، "
+        "وحجم كل صفقة 2% من الرصيد المتاح وبحد أقصى 20 USDT افتراضية. "
+        "وقف الخسارة وهدف الربح يُداران آلياً. استخدم /autotradeoff للإيقاف."
+    )
+
+
+async def autotradeoff(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    if not await guard(update):
+        return
+    chat_id = update.effective_chat.id
+    engine.set_auto_enabled(chat_id, False)
+    job_name = f"paper_auto_trade_{chat_id}"
+    if context.job_queue is not None:
+        for job in context.job_queue.get_jobs_by_name(job_name):
+            job.schedule_removal()
+    await update.effective_message.reply_text(
+        "⏹️ تم إيقاف محرك الدخول الآلي. ستبقى الصفقات الآلية المفتوحة مسجلة؛ "
+        "لن تُفتح صفقات جديدة. أوقف التداول من زر اللوحة لمنع أي دخول يدوي أيضاً."
+    )
+
+
 async def autostart(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if not await guard(update):
         return
@@ -491,7 +553,7 @@ async def resetdemo(update: Update, context: ContextTypes.DEFAULT_TYPE):
 def main():
     if not TOKEN:
         raise SystemExit("Missing TELEGRAM_BOT_TOKEN environment variable")
-    app = Application.builder().token(TOKEN).build()
+    app = Application.builder().token(TOKEN).post_init(restore_auto_jobs).build()
     # Fibonacci-inspired hierarchy: one primary action, then paired analysis shortcuts.
     app.add_handler(CallbackQueryHandler(button_router))
     for command, handler in [
