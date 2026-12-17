@@ -155,7 +155,7 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if not await guard(update):
         return
     await update.effective_message.reply_text(
-        "🤖 AI CRYPTO HUNTER V2\nلوحة التداول الآلي — اختر الخدمة من القائمة. الوضع تجريبي فقط؛ لا توجد أوامر تداول حقيقية.",
+        "🤖 AI CRYPTO HUNTER V2\nافتح الواجهة الرئيسية الملونة للوصول إلى جميع أقسام البوت. التداول تجريبي فقط ولا توجد أوامر حقيقية.",
         reply_markup=main_menu()
     )
 
