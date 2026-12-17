@@ -27,12 +27,44 @@
 .home-tile.gold{border-color:#e9b74b;color:#ffdb79}.home-tile.green{border-color:#00a96a;color:#00efa0}.home-tile.blue{border-color:#397dbd;color:#78bdff}.home-tile.red{border-color:#a94242;color:#ff8585}.home-tile.purple{border-color:#8c58c6;color:#d0a1ff}
 .home-tile.wide{grid-column:1/-1;min-height:78px}.home-note{text-align:center;color:#aaa18e;font-size:11px;margin:13px 3px}
 #dashboard-screen{display:none}
+
+/* Photoreal-inspired metallic robot identity */
+.robot-mark{display:inline-block;width:78px;height:78px;vertical-align:middle;filter:drop-shadow(0 8px 9px #000) drop-shadow(0 0 12px #e5a52b55)}
+.robot-mark svg{display:block;width:100%;height:100%;overflow:visible}
+.home-logo .robot-mark{width:112px;height:112px}
+.bot .robot-mark{width:70px;height:70px}
+.home-logo{font-size:0;line-height:0}
+.bot{font-size:0;line-height:0;display:flex;align-items:center;justify-content:center}
 </style></head>
-<body>
+<body><svg aria-hidden="true" width="0" height="0" style="position:absolute;overflow:hidden"><defs>
+<linearGradient id="rb-metal" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#fff" /><stop offset=".22" stop-color="#aeb9c2"/><stop offset=".48" stop-color="#45515d"/><stop offset=".72" stop-color="#e2e8ec"/><stop offset="1" stop-color="#626c76"/></linearGradient>
+<linearGradient id="rb-gold" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#fff0a8"/><stop offset=".35" stop-color="#d79a27"/><stop offset=".68" stop-color="#80500e"/><stop offset="1" stop-color="#ffdc78"/></linearGradient>
+<linearGradient id="rb-glass" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#263c50"/><stop offset=".48" stop-color="#050b13"/><stop offset="1" stop-color="#172331"/></linearGradient>
+<radialGradient id="rb-eye"><stop stop-color="#fff"/><stop offset=".24" stop-color="#b8f8ff"/><stop offset=".6" stop-color="#28cfff"/><stop offset="1" stop-color="#0875c9"/></radialGradient>
+<linearGradient id="rb-neck" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#f7d77e"/><stop offset=".4" stop-color="#6e4a18"/><stop offset="1" stop-color="#252a30"/></linearGradient>
+<filter id="rb-glow"><feGaussianBlur stdDeviation="2.5" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+<symbol id="crypto-hunter-robot" viewBox="0 0 120 120">
+<ellipse cx="60" cy="108" rx="34" ry="7" fill="#000" opacity=".45"/>
+<path d="M40 92h40l8 18H32z" fill="url(#rb-neck)" stroke="#f4c75e" stroke-width="2"/>
+<path d="M48 88h24v14H48z" fill="url(#rb-metal)" stroke="#5b626a"/>
+<path d="M18 44Q17 20 39 14Q60 3 81 14Q103 23 102 46L98 78Q95 94 78 98H42Q25 94 22 78z" fill="url(#rb-metal)" stroke="#f3ca6a" stroke-width="2.5"/>
+<path d="M18 45Q8 45 8 57Q8 69 21 72L25 54zM102 45q10 0 10 12t-13 15l-4-18z" fill="url(#rb-gold)" stroke="#795117" stroke-width="2"/>
+<circle cx="15" cy="58" r="7" fill="url(#rb-metal)" stroke="#f8d77d" stroke-width="2"/><circle cx="105" cy="58" r="7" fill="url(#rb-metal)" stroke="#f8d77d" stroke-width="2"/>
+<path d="M31 35Q60 22 89 35L91 67Q89 82 76 85H44Q31 82 29 67z" fill="url(#rb-glass)" stroke="#d5a33e" stroke-width="2.5"/>
+<path d="M37 40Q60 30 83 40" fill="none" stroke="#fff" stroke-opacity=".25" stroke-width="2"/>
+<path d="M39 55q8-11 16 0" fill="none" stroke="#1ccfff" stroke-width="2" opacity=".65"/>
+<ellipse cx="45" cy="59" rx="6.8" ry="8.8" fill="url(#rb-eye)" filter="url(#rb-glow)"/><ellipse cx="75" cy="59" rx="6.8" ry="8.8" fill="url(#rb-eye)" filter="url(#rb-glow)"/>
+<circle cx="43" cy="56" r="2" fill="#fff"/><circle cx="73" cy="56" r="2" fill="#fff"/>
+<path d="M49 75Q60 80 71 75" fill="none" stroke="#7ceaff" stroke-width="2.2" stroke-linecap="round"/>
+<path d="M60 13V5" stroke="url(#rb-gold)" stroke-width="4" stroke-linecap="round"/><circle cx="60" cy="5" r="4" fill="#5be3ff" stroke="#f8d77d" stroke-width="1.5" filter="url(#rb-glow)"/>
+<path d="M29 27L21 35M91 27l8 8" stroke="#fff" stroke-opacity=".55" stroke-width="2"/>
+<path d="M42 91h36" stroke="#f6d27a" stroke-width="2" opacity=".8"/>
+<circle cx="60" cy="92" r="3" fill="#4de2ff" filter="url(#rb-glow)"/>
+</symbol></defs></svg>
 <section class="home-screen" id="home-screen">
- <header class="home-hero"><div class="home-logo">🤖</div><h1 class="home-title">AI Crypto Hunter</h1><div class="home-sub">SMART TRADING BOT · مركز التحكم الذكي</div><div class="home-state">● النظام جاهز</div></header>
+ <header class="home-hero"><div class="home-logo"><span class="robot-mark"><svg viewBox="0 0 120 120" role="img" aria-label="روبوت AI Crypto Hunter"><use href="#crypto-hunter-robot"/></svg></span></div><h1 class="home-title">AI Crypto Hunter</h1><div class="home-sub">SMART TRADING BOT · مركز التحكم الذكي</div><div class="home-state">● النظام جاهز</div></header>
  <div class="home-grid">
-  <button class="home-tile green wide" data-page="portfolio"><span class="tile-icon">🤖</span>التداول الآلي</button>
+  <button class="home-tile green wide" data-page="portfolio"><span class="tile-icon"><svg viewBox="0 0 120 120" style="width:39px;height:39px;vertical-align:middle;filter:drop-shadow(0 0 7px #ffc34d)" aria-hidden="true"><use href="#crypto-hunter-robot"/></svg></span>التداول الآلي</button>
   <button class="home-tile gold" data-page="markets"><span class="tile-icon">📊</span>أسعار السوق</button>
   <button class="home-tile blue" data-page="radar"><span class="tile-icon">🛰️</span>رادار الفرص</button>
   <button class="home-tile purple" data-page="signals"><span class="tile-icon">🎯</span>الإشارات</button>
@@ -46,7 +78,7 @@
  </div><div class="home-note">واجهة تحكم مرئية بألوان وأيقونات خاصة · التداول تجريبي فقط</div>
 </section>
 <div id="dashboard-screen"><main class="app">
-<header class="hero"><div class="top"><div class="bot">🤖</div><div class="brand"><h1>AI Crypto Hunter</h1><p>Smart Trading Bot · التداول الآلي</p></div><div class="status" id="status">● نشط</div></div><div class="market"><canvas id="chart"></canvas><div class="controls"><button class="iconbtn stop" id="pause" aria-label="إيقاف التداول">Ⅱ</button><button class="iconbtn" id="wallet" aria-label="المحفظة الاحتياطية">▣</button></div></div></header>
+<header class="hero"><div class="top"><div class="bot"><span class="robot-mark"><svg viewBox="0 0 120 120" role="img" aria-label="روبوت AI Crypto Hunter"><use href="#crypto-hunter-robot"/></svg></span></div><div class="brand"><h1>AI Crypto Hunter</h1><p>Smart Trading Bot · التداول الآلي</p></div><div class="status" id="status">● نشط</div></div><div class="market"><canvas id="chart"></canvas><div class="controls"><button class="iconbtn stop" id="pause" aria-label="إيقاف التداول">Ⅱ</button><button class="iconbtn" id="wallet" aria-label="المحفظة الاحتياطية">▣</button></div></div></header>
 <section class="panel balance"><div class="caption">إجمالي قيمة المحفظة التجريبية</div><div class="amount" id="equity">$—</div><div class="gain" id="pnl">+$— · —%</div></section>
 <div class="stats"><section class="panel stat"><div class="ico">📈</div><div class="label">ربح اليوم المحقق</div><strong id="daily">+$0.0000</strong></section><section class="panel stat reserve"><div class="ico">🛡️</div><div class="label">المحفظة الاحتياطية</div><strong id="reserve">$0.0000</strong></section></div>
 <section class="panel section"><h2>◈ تفاصيل التداول التجريبي</h2><div class="row"><span>الرصيد المتاح للتداول</span><b id="cash">$0.0000</b></div><div class="row"><span>قيمة الصفقات المفتوحة</span><b id="openValue">$0.0000</b></div><div class="row"><span>الربح/الخسارة المحققة</span><b id="realized">$0.0000</b></div><div class="row"><span>الربح/الخسارة غير المحققة</span><b id="unrealized">$0.0000</b></div><div class="row"><span>الصفقات المفتوحة / المغلقة</span><b id="counts">0 / 0</b></div><div class="buttons"><button class="action danger" id="stopText">Ⅱ إيقاف التداول</button><button class="action" id="resume">▶ استئناف التداول</button></div></section>
