@@ -13,13 +13,13 @@ class PaperEngine:
         self.db.executescript("""
         CREATE TABLE IF NOT EXISTS accounts(
           chat_id INTEGER PRIMARY KEY, balance REAL NOT NULL DEFAULT 1000,
-          risk_pct REAL NOT NULL DEFAULT 2, paused INTEGER NOT NULL DEFAULT 0
+          risk_pct REAL NOT NULL DEFAULT 2, paused INTEGER NOT NULL DEFAULT 0, auto_enabled INTEGER NOT NULL DEFAULT 0
         );
         CREATE TABLE IF NOT EXISTS positions(
           id INTEGER PRIMARY KEY AUTOINCREMENT, chat_id INTEGER NOT NULL,
           market_id TEXT NOT NULL, outcome TEXT NOT NULL, entry_price REAL NOT NULL,
           shares REAL NOT NULL, stake REAL NOT NULL, status TEXT NOT NULL DEFAULT 'OPEN',
-          pnl REAL NOT NULL DEFAULT 0, created_at TEXT NOT NULL, closed_at TEXT
+          pnl REAL NOT NULL DEFAULT 0, created_at TEXT NOT NULL, closed_at TEXT, stop_loss REAL, take_profit REAL, is_auto INTEGER NOT NULL DEFAULT 0
         );
         CREATE TABLE IF NOT EXISTS reserved_wallets(
           chat_id INTEGER PRIMARY KEY, balance REAL NOT NULL DEFAULT 0
@@ -30,6 +30,12 @@ class PaperEngine:
         columns = {row["name"] for row in self.db.execute("PRAGMA table_info(positions)")}
         if "closed_at" not in columns:
             self.db.execute("ALTER TABLE positions ADD COLUMN closed_at TEXT")
+        for name, definition in (("stop_loss", "REAL"), ("take_profit", "REAL"), ("is_auto", "INTEGER NOT NULL DEFAULT 0")):
+            if name not in columns:
+                self.db.execute(f"ALTER TABLE positions ADD COLUMN {name} {definition}")
+        account_columns = {row["name"] for row in self.db.execute("PRAGMA table_info(accounts)")}
+        if "auto_enabled" not in account_columns:
+            self.db.execute("ALTER TABLE accounts ADD COLUMN auto_enabled INTEGER NOT NULL DEFAULT 0")
         self.db.execute("""
         CREATE TABLE IF NOT EXISTS profit_withdrawals(
           id INTEGER PRIMARY KEY AUTOINCREMENT, chat_id INTEGER NOT NULL,
