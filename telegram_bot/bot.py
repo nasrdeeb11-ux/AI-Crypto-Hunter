@@ -7,6 +7,7 @@ from dotenv import load_dotenv
 from simulator import PaperEngine
 from crypto_scanner import scan_market, format_report, get_market_tickers
 from backtester import fetch_closed_klines, compare_strategies, format_comparison
+from binary_market_maker import simulate_binary_ladder, format_quant_comparison
 
 load_dotenv()
 TOKEN = os.getenv("TELEGRAM_BOT_TOKEN", "").strip()
@@ -84,6 +85,31 @@ async def backtest(update: Update, context: ContextTypes.DEFAULT_TYPE):
     except Exception as exc:
         log.exception("Historical paper backtest failed")
         await message.edit_text(f"تعذر إكمال الاختبار: {exc}")
+
+
+async def quantbacktest(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    if not await guard(update):
+        return
+    symbol = context.args[0].upper() if context.args else "BTCUSDT"
+    raw_limit = context.args[1] if len(context.args) > 1 else "1000"
+    try:
+        limit = int(raw_limit)
+        if not 100 <= limit <= 1000:
+            raise ValueError
+    except ValueError:
+        await update.effective_message.reply_text("الصيغة: /quantbacktest BTCUSDT 1000 — شموع الدقيقة من 100 إلى 1000.")
+        return
+    message = await update.effective_message.reply_text(
+        f"⏳ جارٍ تشغيل مقارنة كمية لـ {symbol}: استراتيجيات الاتجاه مقابل سلم UP/DOWN لخمس دقائق. محاكاة فقط."
+    )
+    try:
+        candles = await asyncio.to_thread(fetch_closed_klines, symbol, "1m", limit)
+        baseline = await asyncio.to_thread(compare_strategies, candles)
+        maker = await asyncio.to_thread(simulate_binary_ladder, candles)
+        await message.edit_text(format_quant_comparison(symbol, candles, baseline, maker))
+    except Exception as exc:
+        log.exception("Quantitative paper comparison failed")
+        await message.edit_text(f"تعذر إكمال المقارنة الكمية: {exc}")
 
 
 async def scheduled_scan(context: ContextTypes.DEFAULT_TYPE):
@@ -268,7 +294,7 @@ def main():
     app = Application.builder().token(TOKEN).build()
     for command, handler in [
         ("start", start), ("help", help_cmd), ("myid", myid),
-        ("cryptosignals", crypto_signals), ("backtest", backtest),
+        ("cryptosignals", crypto_signals), ("backtest", backtest), ("quantbacktest", quantbacktest),
         ("autostart", autostart), ("autostop", autostop), ("markets", markets),
         ("signals", signals), ("paperbuy", paperbuy), ("portfolio", portfolio),
         ("trades", trades), ("sell", sell), ("performance", performance),
