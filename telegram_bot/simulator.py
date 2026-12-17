@@ -162,7 +162,7 @@ class PaperEngine:
             )
         return "\n\n".join(lines)
 
-    def sell(self, chat_id, position_id, now=None):
+    def sell(self, chat_id, position_id, now=None, require_net_profit=False):
         row = self.db.execute(
             "SELECT * FROM positions WHERE id=? AND chat_id=? AND status='OPEN'",
             (position_id, chat_id)
@@ -179,6 +179,8 @@ class PaperEngine:
         slippage = proceeds * 0.0005
         net_proceeds = max(0.0, proceeds - entry_fee - exit_fee - slippage)
         pnl = net_proceeds - float(row["stake"])
+        if require_net_profit and pnl <= float(row["stake"]) * 0.001:
+            raise ValueError("لم يعد هامش الربح الصافي كافياً بعد تقدير الرسوم والانزلاق؛ بقيت الصفقة مفتوحة.")
         self.db.execute("UPDATE accounts SET balance=balance+? WHERE chat_id=?", (net_proceeds, chat_id))
         split_note = ""
         if bool(row["is_auto"]):
@@ -401,6 +403,7 @@ class PaperEngine:
             (chat_id,)
         ).fetchall()
         best_candidate = candidates[0] if candidates else None
+        hold_for_current_trade = False
         if best_candidate and float(best_candidate.get("score", 0)) >= 98:
             next_symbol = str(best_candidate["symbol"]).upper()
             if next_symbol not in open_symbols:
@@ -420,7 +423,9 @@ class PaperEngine:
                 if profitable:
                     _, position_to_rotate = max(profitable, key=lambda item: item[0])
                     try:
-                        closed_message = self.sell(chat_id, int(position_to_rotate["id"]))
+                        closed_message = self.sell(
+                            chat_id, int(position_to_rotate["id"]), require_net_profit=True
+                        )
                         events.append(
                             f"🔄 تدوير ذكي: أُغلقت الصفقة الافتراضية "
                             f"#{position_to_rotate['id']} ({position_to_rotate['market_id']}) "
@@ -436,7 +441,16 @@ class PaperEngine:
                         account = self._account(chat_id)
                     except Exception:
                         # Never let a failed rotation close interrupt protective management.
-                        pass
+                        hold_for_current_trade = True
+                elif open_auto:
+                    hold_for_current_trade = True
+                    events.append(
+                        f"⏳ ظهرت فرصة {next_symbol} بدرجة {float(best_candidate['score']):.1f}/100، "
+                        "لكن لا توجد صفقة حالية تحقق هامش ربح صافٍ آمن. تستمر الصفقة الفاعلة أولاً دون إغلاق."
+                    )
+
+        if hold_for_current_trade:
+            return events
 
         for candidate in candidates:
             if len(open_symbols) >= 3:
