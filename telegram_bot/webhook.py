@@ -98,6 +98,11 @@ class DashboardAPIHandler(tornado.web.RequestHandler):
                     bot.engine.withdraw_profit_percent, chat_id, payload.get("percent")
                 )
                 data = {"message": f"تم تحويل {result['withdrawn']:.4f} USDT افتراضية إلى الاحتياطي."}
+            elif action == "set_trade_amount":
+                amount = await asyncio.to_thread(
+                    bot.engine.set_auto_trade_amount, chat_id, payload.get("amount")
+                )
+                data = {"message": f"تم تحديد حجم الصفقة الجديدة على {amount:.4f} USDT افتراضية."}
             elif action == "refresh":
                 data = {}
             else:
