@@ -1,7 +1,7 @@
 import asyncio
 import logging
 import os
-from telegram import Update, InlineKeyboardButton, InlineKeyboardMarkup, WebAppInfo
+from telegram import Update, InlineKeyboardButton, InlineKeyboardMarkup, KeyboardButton, ReplyKeyboardMarkup, WebAppInfo
 from telegram.ext import Application, CommandHandler, CallbackQueryHandler, ContextTypes
 from dotenv import load_dotenv
 from simulator import PaperEngine
@@ -24,9 +24,11 @@ engine = PaperEngine(DB_PATH)
 
 def main_menu():
     if WEBAPP_URL:
-        return InlineKeyboardMarkup([
-            [InlineKeyboardButton("✨ فتح الواجهة الرئيسية الذهبية", web_app=WebAppInfo(url=WEBAPP_URL))]
-        ])
+        return ReplyKeyboardMarkup(
+            [[KeyboardButton("✨ فتح الواجهة الرئيسية", web_app=WebAppInfo(url=WEBAPP_URL))]],
+            resize_keyboard=True,
+            is_persistent=True,
+        )
     return InlineKeyboardMarkup([
         [InlineKeyboardButton("🤖 التداول الآلي", callback_data="page:portfolio")]
     ])
