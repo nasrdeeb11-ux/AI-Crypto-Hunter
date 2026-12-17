@@ -353,8 +353,6 @@ class PaperEngine:
             (chat_id,)
         ).fetchall()
         open_symbols = {row["market_id"] for row in current}
-        if len(current) >= 3:
-            return events
 
         results, errors = scan_market()
         candidates = sorted(
@@ -367,6 +365,45 @@ class PaperEngine:
             key=lambda row: (float(row.get("score", 0)), float(row.get("quote_volume", 0))),
             reverse=True
         )
+        # Rotate one profitable automatic position into an exceptional new signal.
+        # The score is a technical heuristic, not a probability or a profit guarantee.
+        best_candidate = candidates[0] if candidates else None
+        if best_candidate and float(best_candidate.get("score", 0)) >= 98:
+            next_symbol = str(best_candidate["symbol"]).upper()
+            if next_symbol not in open_symbols:
+                profitable = []
+                for position in open_auto:
+                    if position["market_id"] == next_symbol:
+                        continue
+                    try:
+                        mark = get_spot_price(position["market_id"])
+                        gross_pnl = float(position["shares"]) * mark - float(position["stake"])
+                        # Require a small positive buffer to reduce churn around break-even.
+                        if gross_pnl > float(position["stake"]) * 0.002:
+                            profitable.append((gross_pnl, position))
+                    except Exception:
+                        continue
+                if profitable:
+                    _, position_to_rotate = max(profitable, key=lambda item: item[0])
+                    try:
+                        closed_message = self.sell(chat_id, int(position_to_rotate["id"]))
+                        events.append(
+                            f"🔄 تدوير ذكي: أُغلقت الصفقة الافتراضية "
+                            f"#{position_to_rotate['id']} ({position_to_rotate['market_id']}) "
+                            f"بعد تحقق هامش ربح موجب، لإفساح المجال لفرصة "
+                            f"{next_symbol} بدرجة {float(best_candidate['score']):.1f}/100.\\n"
+                            f"{closed_message}"
+                        )
+                        current = self.db.execute(
+                            "SELECT market_id FROM positions WHERE chat_id=? AND status='OPEN'",
+                            (chat_id,)
+                        ).fetchall()
+                        open_symbols = {row["market_id"] for row in current}
+                        account = self._account(chat_id)
+                    except Exception:
+                        # Never let a failed rotation close interrupt protective management.
+                        pass
+
         for candidate in candidates:
             if len(open_symbols) >= 3:
                 break
