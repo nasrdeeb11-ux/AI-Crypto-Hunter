@@ -169,6 +169,8 @@ async def help_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE):
         "/cryptosignals — أفضل فرص الشراء مع الأهداف والمخاطرة\n"
         "/backtest [SYMBOL] [INTERVAL] [CANDLES] — مقارنة 3 استراتيجيات تاريخياً\n"
         "مثال: /backtest BTCUSDT 1h 500\n"
+        "/quantbacktest [SYMBOL] [CANDLES] — مقارنة كمية مع سلم UP/DOWN لخمس دقائق (ورقي فقط)\n"
+        "مثال: /quantbacktest BTCUSDT 1000\n"
         "/autostart — تشغيل الفحص الدوري والإشعارات\n"
         "/autostop — إيقاف الفحص الدوري\n"
         "/myid — عرض معرّف محادثتك\n"
