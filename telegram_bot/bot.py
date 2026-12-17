@@ -1,7 +1,7 @@
 import asyncio
 import logging
 import os
-from telegram import Update, InlineKeyboardButton, InlineKeyboardMarkup
+from telegram import Update, InlineKeyboardButton, InlineKeyboardMarkup, WebAppInfo
 from telegram.ext import Application, CommandHandler, CallbackQueryHandler, ContextTypes
 from dotenv import load_dotenv
 from simulator import PaperEngine
@@ -14,7 +14,7 @@ from opportunity_radar import run_radar
 load_dotenv()
 TOKEN = os.getenv("TELEGRAM_BOT_TOKEN", "").strip()
 ADMIN_CHAT_ID = os.getenv("ADMIN_CHAT_ID", "").strip()
-DB_PATH = os.getenv("DB_PATH", "paper_trading.db")
+DB_PATH = os.getenv("DB_PATH", "paper_trading.db")\nWEBAPP_URL = os.getenv("RENDER_EXTERNAL_URL", "").strip().rstrip("/") + "/app" if os.getenv("RENDER_EXTERNAL_URL", "").strip() else ""
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
 log = logging.getLogger("ai-trading-hunter")
 engine = PaperEngine(DB_PATH)
@@ -22,6 +22,10 @@ engine = PaperEngine(DB_PATH)
 
 
 def main_menu():
+    trading_button = (
+        InlineKeyboardButton("🤖 التداول الآلي  »", web_app=WebAppInfo(url=WEBAPP_URL))
+        if WEBAPP_URL else InlineKeyboardButton("🤖 التداول الآلي  »", callback_data="page:portfolio")
+    )
     return InlineKeyboardMarkup([
         [InlineKeyboardButton("📊 أسعار السوق  »", callback_data="page:markets")],
         [InlineKeyboardButton("🛰️ رادار الفرص  »", callback_data="page:radar")],
@@ -29,13 +33,11 @@ def main_menu():
          InlineKeyboardButton("🌊 تدفق الأوامر  »", callback_data="page:orderflow")],
         [InlineKeyboardButton("🧪 الاختبارات  »", callback_data="page:backtest"),
          InlineKeyboardButton("⚖️ الاختبار الكمي  »", callback_data="page:quant")],
-        [InlineKeyboardButton("🤖 التداول الآلي  »", callback_data="page:portfolio"),
-         InlineKeyboardButton("📈 الأداء  »", callback_data="page:performance")],
+        [trading_button, InlineKeyboardButton("📈 الأداء  »", callback_data="page:performance")],
         [InlineKeyboardButton("📂 الصفقات  »", callback_data="page:trades"),
          InlineKeyboardButton("🔔 التنبيهات  »", callback_data="page:alerts")],
         [InlineKeyboardButton("❔ المساعدة", callback_data="cmd:help")]
     ])
-
 
 SECTION_PAGES = {
     "markets": ("📊 أسعار السوق", "عرض أسعار Binance Spot وتغير 24 ساعة وحجم التداول.", "cmd:markets", "عرض الأسعار"),
@@ -396,8 +398,11 @@ async def portfolio(update: Update, context: ContextTypes.DEFAULT_TYPE):
     chat_id = update.effective_chat.id
     account = engine._account(chat_id)
     paused = bool(account["paused"])
-    keyboard = InlineKeyboardMarkup([
-        [InlineKeyboardButton("⏸️ إيقاف", callback_data="trade:pause"),
+    rows = []
+    if WEBAPP_URL:
+        rows.append([InlineKeyboardButton("✨ فتح لوحة التداول الذهبية", web_app=WebAppInfo(url=WEBAPP_URL))])
+    rows.extend([
+        [InlineKeyboardButton("⏸️ إيقاف فتح الصفقات", callback_data="trade:pause"),
          InlineKeyboardButton("▶️ استئناف", callback_data="trade:resume")],
         [InlineKeyboardButton("💸 تحويل نصف الرصيد المتاح", callback_data="wallet:half"),
          InlineKeyboardButton("✍️ تحديد مبلغ", callback_data="wallet:custom")],
@@ -405,16 +410,13 @@ async def portfolio(update: Update, context: ContextTypes.DEFAULT_TYPE):
     ])
     status = "⏸️ متوقف" if paused else "🟢 نشط"
     dashboard = (
-        "╔════════════════════╗\n"
-        "       🤖 AI CRYPTO HUNTER\n"
-        "          التداول الآلي\n"
-        f"          {status}\n"
-        "╚════════════════════╝\n\n"
+        "🤖 AI CRYPTO HUNTER — التداول الآلي\\n"
+        f"الحالة: {status}\\n\\n"
         + engine.portfolio(chat_id)
-        + "\n\n⏸️ إيقاف  |  ▶️ استئناف  |  💰 سحب أرباح\n"
-        "واجهة نصية مختصرة داخل Telegram؛ الأرصدة من محاكاة التداول."
+        + "\\n\\nافتح لوحة الهاتف للحصول على الواجهة الرسومية التفاعلية. "
+        "الأرصدة من المحاكاة التجريبية فقط."
     )
-    await update.effective_message.reply_text(dashboard, reply_markup=keyboard)
+    await update.effective_message.reply_text(dashboard, reply_markup=InlineKeyboardMarkup(rows))
 
 
 async def withdraw(update: Update, context: ContextTypes.DEFAULT_TYPE):
