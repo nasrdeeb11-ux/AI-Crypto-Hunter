@@ -21,22 +21,43 @@ engine = PaperEngine(DB_PATH)
 
 
 def main_menu():
-    # Telegram buttons have fixed sizing; apply the golden-ratio idea through
-    # visual hierarchy and Fibonacci-sized groups rather than fake pixel sizing.
     return InlineKeyboardMarkup([
-        [InlineKeyboardButton("📊 أسعار السوق", callback_data="cmd:markets")],
-        [InlineKeyboardButton("🎯 الإشارات", callback_data="cmd:cryptosignals"),
-         InlineKeyboardButton("🌊 تدفق الأوامر", callback_data="cmd:orderflow")],
-        [InlineKeyboardButton("🧪 اختبار الاستراتيجيات", callback_data="menu:backtest"),
-         InlineKeyboardButton("⚖️ الاختبار الكمي", callback_data="cmd:quantbacktest")],
-        [InlineKeyboardButton("💼 المحفظة", callback_data="cmd:portfolio"),
-         InlineKeyboardButton("📈 الأداء", callback_data="cmd:performance")],
-        [InlineKeyboardButton("📂 الصفقات", callback_data="cmd:trades"),
-         InlineKeyboardButton("🔔 تشغيل التنبيهات", callback_data="cmd:autostart")],
-        [InlineKeyboardButton("⏹ إيقاف التنبيهات", callback_data="cmd:autostop"),
-         InlineKeyboardButton("❔ المساعدة", callback_data="cmd:help")]
+        [InlineKeyboardButton("📊 أسعار السوق  »", callback_data="page:markets")],
+        [InlineKeyboardButton("🎯 الإشارات  »", callback_data="page:signals"),
+         InlineKeyboardButton("🌊 تدفق الأوامر  »", callback_data="page:orderflow")],
+        [InlineKeyboardButton("🧪 الاختبارات  »", callback_data="page:backtest"),
+         InlineKeyboardButton("⚖️ الاختبار الكمي  »", callback_data="page:quant")],
+        [InlineKeyboardButton("💼 المحفظة  »", callback_data="page:portfolio"),
+         InlineKeyboardButton("📈 الأداء  »", callback_data="page:performance")],
+        [InlineKeyboardButton("📂 الصفقات  »", callback_data="page:trades"),
+         InlineKeyboardButton("🔔 التنبيهات  »", callback_data="page:alerts")],
+        [InlineKeyboardButton("❔ المساعدة", callback_data="cmd:help")]
     ])
 
+
+SECTION_PAGES = {
+    "markets": ("📊 أسعار السوق", "عرض أسعار Binance Spot وتغير 24 ساعة وحجم التداول.", "cmd:markets", "عرض الأسعار"),
+    "signals": ("🎯 الإشارات", "فحص أزواج USDT وعرض المؤشرات الفنية والإشارات المحتملة.", "cmd:cryptosignals", "فحص السوق"),
+    "orderflow": ("🌊 تدفق الأوامر", "تحليل دفتر الأوامر والصفقات العامة لتقدير ضغط الشراء والبيع. المؤشرات تقريبية وليست Bookmap الأصلي.", "cmd:orderflow", "تحليل BTCUSDT"),
+    "backtest": ("🧪 الاختبارات التاريخية", "اختبار الاستراتيجيات على بيانات تاريخية مع مقارنة النتائج.", "menu:backtest", "اختيار الاختبار"),
+    "quant": ("⚖️ الاختبار الكمي", "مقارنة استراتيجيات الاتجاه مع محاكاة سلم UP/DOWN. محاكاة فقط.", "cmd:quantbacktest", "تشغيل المقارنة"),
+    "portfolio": ("💼 المحفظة التجريبية", "عرض الرصيد الافتراضي والصفقات المفتوحة وقيمة المحفظة.", "cmd:portfolio", "عرض المحفظة"),
+    "performance": ("📈 الأداء", "عرض ملخص الأداء والنتائج المسجلة للمحاكاة.", "cmd:performance", "عرض الأداء"),
+    "trades": ("📂 سجل الصفقات", "عرض الصفقات الافتراضية المفتوحة والسابقة ونتائجها.", "cmd:trades", "عرض الصفقات"),
+    "alerts": ("🔔 التنبيهات", "إدارة الفحص الدوري للسوق. التنبيهات لا تنفذ صفقات حقيقية.", "cmd:autostart", "تشغيل الفحص الدوري"),
+}
+
+
+def section_page(section):
+    page = SECTION_PAGES.get(section)
+    if not page:
+        return None
+    title, description, action, action_label = page
+    rows = [[InlineKeyboardButton("▶️ " + action_label, callback_data=action)]]
+    if section == "alerts":
+        rows.append([InlineKeyboardButton("⏹ إيقاف التنبيهات", callback_data="cmd:autostop")])
+    rows.append([InlineKeyboardButton("⬅️ القائمة الرئيسية", callback_data="menu:home")])
+    return title + "\n\n" + description + "\n\nالحالة: تداول تجريبي فقط.", InlineKeyboardMarkup(rows)
 
 def backtest_menu():
     return InlineKeyboardMarkup([
@@ -57,6 +78,11 @@ async def button_router(update: Update, context: ContextTypes.DEFAULT_TYPE):
         return
     if data == "menu:home":
         await query.message.reply_text("🤖 القائمة الرئيسية — تداول تجريبي فقط.", reply_markup=main_menu())
+        return
+    if data.startswith("page:"):
+        page = section_page(data.split(":", 1)[1])
+        if page:
+            await query.message.reply_text(page[0], reply_markup=page[1])
         return
     if data == "menu:backtest":
         await query.message.reply_text("اختر اختباراً تاريخياً:", reply_markup=backtest_menu())
