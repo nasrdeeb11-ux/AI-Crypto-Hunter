@@ -44,6 +44,12 @@ def validate_webapp_init_data(init_data):
     received_hash = fields.pop("hash", "")
     if not received_hash:
         raise ValueError("بيانات جلسة Telegram غير مكتملة.")
+    try:
+        auth_date = int(fields.get("auth_date", "0"))
+    except ValueError as exc:
+        raise ValueError("تاريخ جلسة Telegram غير صالح.") from exc
+    if not auth_date or abs(time.time() - auth_date) > 86400:
+        raise ValueError("انتهت صلاحية جلسة Telegram؛ أعد فتح اللوحة.")
     check_string = "\n".join(f"{key}={fields[key]}" for key in sorted(fields))
     secret_key = hmac.new(b"WebAppData", TOKEN.encode(), hashlib.sha256).digest()
     expected_hash = hmac.new(secret_key, check_string.encode(), hashlib.sha256).hexdigest()
