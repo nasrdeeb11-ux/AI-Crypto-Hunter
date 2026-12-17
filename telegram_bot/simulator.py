@@ -1,4 +1,5 @@
 """Paper-trading engine using live Binance Spot prices; balances and orders remain virtual."""
+import math
 import sqlite3
 from datetime import datetime, timezone
 
@@ -18,8 +19,22 @@ class PaperEngine:
           id INTEGER PRIMARY KEY AUTOINCREMENT, chat_id INTEGER NOT NULL,
           market_id TEXT NOT NULL, outcome TEXT NOT NULL, entry_price REAL NOT NULL,
           shares REAL NOT NULL, stake REAL NOT NULL, status TEXT NOT NULL DEFAULT 'OPEN',
-          pnl REAL NOT NULL DEFAULT 0, created_at TEXT NOT NULL
+          pnl REAL NOT NULL DEFAULT 0, created_at TEXT NOT NULL, closed_at TEXT
         );
+        CREATE TABLE IF NOT EXISTS reserved_wallets(
+          chat_id INTEGER PRIMARY KEY, balance REAL NOT NULL DEFAULT 0
+        );
+        """)
+        self.db.commit()
+        # Backward-compatible migration for databases created before close timestamps.
+        columns = {row["name"] for row in self.db.execute("PRAGMA table_info(positions)")}
+        if "closed_at" not in columns:
+            self.db.execute("ALTER TABLE positions ADD COLUMN closed_at TEXT")
+        self.db.execute("""
+        CREATE TABLE IF NOT EXISTS profit_withdrawals(
+          id INTEGER PRIMARY KEY AUTOINCREMENT, chat_id INTEGER NOT NULL,
+          amount REAL NOT NULL, created_at TEXT NOT NULL
+        )
         """)
         self.db.commit()
 
@@ -66,12 +81,53 @@ class PaperEngine:
             "SELECT * FROM positions WHERE chat_id=? AND status='OPEN'", (chat_id,)
         ).fetchall()
 
+    def portfolio_balance(self, chat_id):
+        return float(self._account(chat_id)["balance"])
+
+    def reserved_wallet_balance(self, chat_id):
+        self.db.execute("INSERT OR IGNORE INTO reserved_wallets(chat_id) VALUES(?)", (chat_id,))
+        self.db.commit()
+        row = self.db.execute(
+            "SELECT balance FROM reserved_wallets WHERE chat_id=?", (chat_id,)
+        ).fetchone()
+        return float(row["balance"])
+
+    def withdraw_to_reserved_wallet(self, chat_id, amount):
+        """Transfer available paper cash to a separate ledger without pausing trading."""
+        amount = float(amount)
+        if not math.isfinite(amount) or amount <= 0:
+            raise ValueError("مبلغ التحويل يجب أن يكون أكبر من صفر.")
+        amount = round(amount, 8)
+        self._account(chat_id)
+        self.db.execute("BEGIN IMMEDIATE")
+        try:
+            account = self.db.execute(
+                "SELECT balance FROM accounts WHERE chat_id=?", (chat_id,)
+            ).fetchone()
+            available = float(account["balance"])
+            if amount > available + 1e-8:
+                raise ValueError("المبلغ أكبر من الرصيد النقدي المتاح؛ أموال الصفقات المفتوحة محجوزة.")
+            self.db.execute("INSERT OR IGNORE INTO reserved_wallets(chat_id) VALUES(?)", (chat_id,))
+            self.db.execute("UPDATE accounts SET balance=balance-? WHERE chat_id=?", (amount, chat_id))
+            self.db.execute("UPDATE reserved_wallets SET balance=balance+? WHERE chat_id=?", (amount, chat_id))
+            self.db.commit()
+        except Exception:
+            self.db.rollback()
+            raise
+        return {
+            "trading_balance": round(available - amount, 8),
+            "wallet_balance": self.reserved_wallet_balance(chat_id),
+            "withdrawn": amount,
+        }
+
     def portfolio(self, chat_id, now=None):
         account = self._account(chat_id)
+        wallet_balance = self.reserved_wallet_balance(chat_id)
         rows = self._open_positions(chat_id)
         value = sum(row["shares"] * self._price(row["market_id"]) for row in rows)
         unrealized = value - sum(row["stake"] for row in rows)
-        return (f"💼 المحفظة الافتراضية — أسعار Binance Spot\nالرصيد النقدي: {account['balance']:.2f} USDT\n"
+        return (f"💼 المحفظة الافتراضية — أسعار Binance Spot\nرصيد التداول المتاح: {account['balance']:.2f} USDT\n"
+                f"المحفظة الاحتياطية: {wallet_balance:.2f} USDT\n"
                 f"قيمة المراكز: {value:.2f} USDT\nالربح/الخسارة غير المحققة: {unrealized:+.2f} USDT\n"
                 f"الإجمالي: {account['balance']+value:.2f} USDT\n"
                 f"حد الصفقة: {account['risk_pct']:.1f}%\nالحالة: {'متوقفة' if account['paused'] else 'نشطة'}")
@@ -106,7 +162,7 @@ class PaperEngine:
         proceeds = row["shares"] * price
         pnl = proceeds - row["stake"]
         self.db.execute("UPDATE accounts SET balance=balance+? WHERE chat_id=?", (proceeds, chat_id))
-        self.db.execute("UPDATE positions SET status='CLOSED',pnl=? WHERE id=?", (pnl, position_id))
+        self.db.execute("UPDATE positions SET status='CLOSED',pnl=?,closed_at=? WHERE id=?", (pnl, datetime.now(timezone.utc).isoformat(), position_id))
         self.db.commit()
         return (f"تم إغلاق الصفقة الافتراضية #{position_id}\nسعر Binance عند الإغلاق: {price:.10g} USDT\n"
                 f"العائد: {proceeds:.2f} USDT\nالربح/الخسارة: {pnl:+.2f} USDT افتراضية")
@@ -125,6 +181,94 @@ class PaperEngine:
                 f"الصفقات المفتوحة: {len(rows)}\n"
                 f"الربح/الخسارة غير المحققة: {unrealized:+.2f} USDT\n"
                 f"إجمالي الربح/الخسارة: {closed['pnl'] + unrealized:+.2f} USDT")
+
+    def dashboard_snapshot(self, chat_id, now=None):
+        """Structured paper-only dashboard values for the Telegram Mini App."""
+        account = self._account(chat_id)
+        wallet = self.reserved_wallet_balance(chat_id)
+        opened = self._open_positions(chat_id)
+        open_value = 0.0
+        unrealized = 0.0
+        positions = []
+        for row in opened:
+            mark = self._price(row["market_id"])
+            value = float(row["shares"]) * mark
+            pnl = value - float(row["stake"])
+            open_value += value
+            unrealized += pnl
+            positions.append({
+                "symbol": row["market_id"], "entry": float(row["entry_price"]),
+                "price": float(mark), "value": round(value, 8), "pnl": round(pnl, 8)
+            })
+        closed = self.db.execute(
+            "SELECT COALESCE(SUM(pnl),0) AS pnl, COUNT(*) AS count FROM positions "
+            "WHERE chat_id=? AND status='CLOSED'", (chat_id,)
+        ).fetchone()
+        withdrawn = self.db.execute(
+            "SELECT COALESCE(SUM(amount),0) AS amount FROM profit_withdrawals WHERE chat_id=?",
+            (chat_id,)
+        ).fetchone()["amount"]
+        realized = float(closed["pnl"])
+        available_profit = max(0.0, realized - float(withdrawn))
+        today = (now or datetime.now(timezone.utc)).date().isoformat()
+        daily = self.db.execute(
+            "SELECT COALESCE(SUM(pnl),0) AS pnl FROM positions "
+            "WHERE chat_id=? AND status='CLOSED' AND closed_at LIKE ?",
+            (chat_id, today + "%")
+        ).fetchone()["pnl"]
+        cash = float(account["balance"])
+        return {
+            "currency": "USDT", "cash_balance": round(cash, 8),
+            "reserved_balance": round(wallet, 8), "open_value": round(open_value, 8),
+            "equity": round(cash + wallet + open_value, 8),
+            "realized_pnl": round(realized, 8), "unrealized_pnl": round(unrealized, 8),
+            "total_pnl": round(realized + unrealized, 8),
+            "daily_realized_pnl": round(float(daily), 8),
+            "withdrawable_profit": round(available_profit, 8),
+            "closed_trades": int(closed["count"]), "open_trades": len(opened),
+            "paused": bool(account["paused"]), "positions": positions
+        }
+
+    def withdraw_profit_percent(self, chat_id, percent):
+        """Move a percentage of unwithdrawn net realized paper profit to reserve."""
+        percent = float(percent)
+        if percent not in (10, 25, 50, 100):
+            raise ValueError("اختر نسبة 10 أو 25 أو 50 أو 100 فقط.")
+        self._account(chat_id)
+        self.db.execute("BEGIN IMMEDIATE")
+        try:
+            realized = self.db.execute(
+                "SELECT COALESCE(SUM(pnl),0) AS pnl FROM positions "
+                "WHERE chat_id=? AND status='CLOSED'", (chat_id,)
+            ).fetchone()["pnl"]
+            withdrawn = self.db.execute(
+                "SELECT COALESCE(SUM(amount),0) AS amount FROM profit_withdrawals WHERE chat_id=?",
+                (chat_id,)
+            ).fetchone()["amount"]
+            available_profit = max(0.0, float(realized) - float(withdrawn))
+            amount = round(available_profit * percent / 100.0, 8)
+            if amount <= 0:
+                raise ValueError("لا توجد أرباح صافية محققة متاحة للسحب حالياً.")
+            account = self.db.execute(
+                "SELECT balance FROM accounts WHERE chat_id=?", (chat_id,)
+            ).fetchone()
+            if amount > float(account["balance"]) + 1e-8:
+                raise ValueError("الرصيد النقدي المتاح أقل من الأرباح المطلوب تحويلها.")
+            timestamp = datetime.now(timezone.utc).isoformat()
+            self.db.execute("INSERT OR IGNORE INTO reserved_wallets(chat_id) VALUES(?)", (chat_id,))
+            self.db.execute("UPDATE accounts SET balance=balance-? WHERE chat_id=?", (amount, chat_id))
+            self.db.execute("UPDATE reserved_wallets SET balance=balance+? WHERE chat_id=?", (amount, chat_id))
+            self.db.execute(
+                "INSERT INTO profit_withdrawals(chat_id,amount,created_at) VALUES(?,?,?)",
+                (chat_id, amount, timestamp)
+            )
+            self.db.commit()
+        except Exception:
+            self.db.rollback()
+            raise
+        return {"withdrawn": amount, "percent": percent,
+                "trading_balance": self.portfolio_balance(chat_id),
+                "wallet_balance": self.reserved_wallet_balance(chat_id)}
 
     def set_risk(self, chat_id, pct):
         if not 0.1 <= pct <= 10:

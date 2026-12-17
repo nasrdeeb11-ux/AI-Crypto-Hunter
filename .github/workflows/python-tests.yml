@@ -5,6 +5,13 @@ on:
     branches:
       - main
       - feature/paper-binary-market-maker
+      - feature/telegram-inline-menu
+    paths:
+      - "telegram_bot/**"
+      - ".github/workflows/python-tests.yml"
+  pull_request:
+    branches:
+      - main
     paths:
       - "telegram_bot/**"
       - ".github/workflows/python-tests.yml"

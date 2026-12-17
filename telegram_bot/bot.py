@@ -1,22 +1,150 @@
 import asyncio
 import logging
 import os
-from telegram import Update
-from telegram.ext import Application, CommandHandler, ContextTypes
+from telegram import Update, InlineKeyboardButton, InlineKeyboardMarkup, WebAppInfo
+from telegram.ext import Application, CommandHandler, CallbackQueryHandler, ContextTypes
 from dotenv import load_dotenv
 from simulator import PaperEngine
 from crypto_scanner import scan_market, format_report, get_market_tickers
 from backtester import fetch_closed_klines, compare_strategies, format_comparison
 from binary_market_maker import simulate_binary_ladder, format_quant_comparison
 from orderflow import collect_orderflow, format_orderflow_report
+from opportunity_radar import run_radar
 
 load_dotenv()
 TOKEN = os.getenv("TELEGRAM_BOT_TOKEN", "").strip()
 ADMIN_CHAT_ID = os.getenv("ADMIN_CHAT_ID", "").strip()
 DB_PATH = os.getenv("DB_PATH", "paper_trading.db")
+WEBAPP_URL = os.getenv("RENDER_EXTERNAL_URL", "").strip().rstrip("/") + "/app" if os.getenv("RENDER_EXTERNAL_URL", "").strip() else ""
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
 log = logging.getLogger("ai-trading-hunter")
 engine = PaperEngine(DB_PATH)
+
+
+
+def main_menu():
+    trading_button = (
+        InlineKeyboardButton("🤖 التداول الآلي  »", web_app=WebAppInfo(url=WEBAPP_URL))
+        if WEBAPP_URL else InlineKeyboardButton("🤖 التداول الآلي  »", callback_data="page:portfolio")
+    )
+    return InlineKeyboardMarkup([
+        [InlineKeyboardButton("📊 أسعار السوق  »", callback_data="page:markets")],
+        [InlineKeyboardButton("🛰️ رادار الفرص  »", callback_data="page:radar")],
+        [InlineKeyboardButton("🎯 الإشارات  »", callback_data="page:signals"),
+         InlineKeyboardButton("🌊 تدفق الأوامر  »", callback_data="page:orderflow")],
+        [InlineKeyboardButton("🧪 الاختبارات  »", callback_data="page:backtest"),
+         InlineKeyboardButton("⚖️ الاختبار الكمي  »", callback_data="page:quant")],
+        [trading_button, InlineKeyboardButton("📈 الأداء  »", callback_data="page:performance")],
+        [InlineKeyboardButton("📂 الصفقات  »", callback_data="page:trades"),
+         InlineKeyboardButton("🔔 التنبيهات  »", callback_data="page:alerts")],
+        [InlineKeyboardButton("❔ المساعدة", callback_data="cmd:help")]
+    ])
+
+SECTION_PAGES = {
+    "markets": ("📊 أسعار السوق", "عرض أسعار Binance Spot وتغير 24 ساعة وحجم التداول.", "cmd:markets", "عرض الأسعار"),
+    "signals": ("🎯 الإشارات", "فحص أزواج USDT وعرض المؤشرات الفنية والإشارات المحتملة.", "cmd:cryptosignals", "فحص السوق"),
+    "radar": ("🛰️ رادار صيد الفرص", "يمسح أزواج USDT السائلة ويرتب فرص الصعود المحتملة مع تحذيرات الهبوط.", "cmd:radar", "ابدأ المسح"),
+    "orderflow": ("🌊 تدفق الأوامر", "تحليل دفتر الأوامر والصفقات العامة لتقدير ضغط الشراء والبيع. المؤشرات تقريبية وليست Bookmap الأصلي.", "cmd:orderflow", "تحليل BTCUSDT"),
+    "backtest": ("🧪 الاختبارات التاريخية", "اختبار الاستراتيجيات على بيانات تاريخية مع مقارنة النتائج.", "menu:backtest", "اختيار الاختبار"),
+    "quant": ("⚖️ الاختبار الكمي", "مقارنة استراتيجيات الاتجاه مع محاكاة سلم UP/DOWN. محاكاة فقط.", "cmd:quantbacktest", "تشغيل المقارنة"),
+    "portfolio": ("🤖 التداول الآلي — تجريبي", "لوحة التداول التجريبي وإدارة رصيد التداول والمحفظة الاحتياطية. لا ينفذ حالياً أوامر شراء أو بيع آلية.", "cmd:portfolio", "عرض لوحة التداول"),
+    "performance": ("📈 الأداء", "عرض ملخص الأداء والنتائج المسجلة للمحاكاة.", "cmd:performance", "عرض الأداء"),
+    "trades": ("📂 سجل الصفقات", "عرض الصفقات الافتراضية المفتوحة والسابقة ونتائجها.", "cmd:trades", "عرض الصفقات"),
+    "alerts": ("🔔 التنبيهات", "إدارة الفحص الدوري للسوق. التنبيهات لا تنفذ صفقات حقيقية.", "cmd:autostart", "تشغيل الفحص الدوري"),
+}
+
+
+def section_page(section):
+    page = SECTION_PAGES.get(section)
+    if not page:
+        return None
+    title, description, action, action_label = page
+    rows = [[InlineKeyboardButton("▶️ " + action_label, callback_data=action)]]
+    if section == "alerts":
+        rows.append([InlineKeyboardButton("⏹ إيقاف التنبيهات", callback_data="cmd:autostop")])
+    if section == "portfolio":
+        rows.append([InlineKeyboardButton("💰 تحويل نصف الرصيد المتاح للاحتياطي", callback_data="wallet:half")])
+        rows.append([InlineKeyboardButton("✍️ تحويل مبلغ أحدده", callback_data="wallet:custom")])
+    rows.append([InlineKeyboardButton("⬅️ القائمة الرئيسية", callback_data="menu:home")])
+    return title + "\n\n" + description + "\n\nالحالة: تداول تجريبي فقط.", InlineKeyboardMarkup(rows)
+
+def backtest_menu():
+    return InlineKeyboardMarkup([
+        [InlineKeyboardButton("BTC · ساعة · 500", callback_data="run:backtest:BTCUSDT:1h:500"),
+         InlineKeyboardButton("ETH · ساعة · 500", callback_data="run:backtest:ETHUSDT:1h:500")],
+        [InlineKeyboardButton("BTC · 15 دقيقة · 500", callback_data="run:backtest:BTCUSDT:15m:500")],
+        [InlineKeyboardButton("⬅️ القائمة الرئيسية", callback_data="menu:home")]
+    ])
+
+
+async def button_router(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    query = update.callback_query
+    if not query:
+        return
+    await query.answer()
+    data = query.data or ""
+    if not await guard(update):
+        return
+    if data == "menu:home":
+        await query.message.reply_text("🤖 التداول الآلي — القائمة الرئيسية (وضع تجريبي فقط).", reply_markup=main_menu())
+        return
+    if data.startswith("page:"):
+        section = data.split(":", 1)[1]
+        if section == "portfolio":
+            await portfolio(update, context)
+            return
+        page = section_page(section)
+        if page:
+            await query.message.reply_text(page[0], reply_markup=page[1])
+        return
+    if data == "trade:pause":
+        engine.set_paused(update.effective_chat.id, True)
+        await query.message.reply_text("⏸️ تم إيقاف فتح الصفقات الافتراضية. تبقى الأرصدة وسجل الصفقات محفوظة.")
+        await portfolio(update, context)
+        return
+    if data == "trade:resume":
+        engine.set_paused(update.effective_chat.id, False)
+        await query.message.reply_text("▶️ استؤنف التداول التجريبي.")
+        await portfolio(update, context)
+        return
+    if data == "menu:backtest":
+        await query.message.reply_text("اختر اختباراً تاريخياً:", reply_markup=backtest_menu())
+        return
+    if data == "wallet:half":
+        try:
+            balance = engine.portfolio_balance(update.effective_chat.id)
+            result = engine.withdraw_to_reserved_wallet(update.effective_chat.id, balance / 2)
+            await query.message.reply_text(
+                f"✅ تم التحويل الدفتري التجريبي: {result['withdrawn']:.2f} USDT\n"
+                f"رصيد التداول المتبقي: {result['trading_balance']:.2f} USDT\n"
+                f"المحفظة الاحتياطية: {result['wallet_balance']:.2f} USDT\n"
+                "لم يتم إيقاف التداول أو تغيير حالة المحاكاة."
+            )
+        except ValueError as exc:
+            await query.message.reply_text(str(exc))
+        return
+    if data == "wallet:custom":
+        await query.message.reply_text(
+            "لتحديد المبلغ يدوياً أرسل: /withdraw 5\n"
+            "مثال: /withdraw 5 يحوّل 5 USDT افتراضية إلى المحفظة الاحتياطية. "
+            "لا يتوقف الفحص أو التداول التجريبي."
+        )
+        return
+    if data.startswith("run:backtest:"):
+        context._args = data.split(":")[2:]
+        await backtest(update, context)
+        return
+    routes = {
+        "cmd:markets": markets, "cmd:cryptosignals": crypto_signals, "cmd:radar": radar,
+        "cmd:quantbacktest": quantbacktest, "cmd:orderflow": orderflow,
+        "cmd:portfolio": portfolio, "cmd:performance": performance,
+        "cmd:trades": trades, "cmd:autostart": autostart,
+        "cmd:autostop": autostop, "cmd:help": help_cmd,
+    }
+    handler = routes.get(data)
+    if handler:
+        context._args = []
+        await handler(update, context)
 
 
 def allowed(update: Update) -> bool:
@@ -35,10 +163,9 @@ async def guard(update: Update) -> bool:
 async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if not await guard(update):
         return
-    await update.message.reply_text(
-        "🤖 AI CRYPTO HUNTER V2 — وضع التداول التجريبي فقط\n\n"
-        "بيانات السوق للقراءة والتحليل من Binance Spot؛ جميع الصفقات والأرصدة افتراضية.\n"
-        "لا توجد وظيفة لإرسال أوامر شراء أو بيع حقيقية. استخدم /help للأوامر."
+    await update.effective_message.reply_text(
+        "🤖 AI CRYPTO HUNTER V2\nلوحة التداول الآلي — اختر الخدمة من القائمة. الوضع تجريبي فقط؛ لا توجد أوامر تداول حقيقية.",
+        reply_markup=main_menu()
     )
 
 
@@ -60,6 +187,29 @@ async def crypto_signals(update: Update, context: ContextTypes.DEFAULT_TYPE):
     except Exception as exc:
         log.exception("Live crypto scan failed")
         await message.edit_text(f"تعذر إكمال الفحص الآن: {exc}\nحاول لاحقاً.")
+
+
+async def radar(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    if not await guard(update):
+        return
+    raw_limit = context.args[0] if context.args else "8"
+    try:
+        limit = int(raw_limit)
+        if not 1 <= limit <= 10:
+            raise ValueError
+    except ValueError:
+        await update.effective_message.reply_text("الصيغة: /radar 8 — عدد النتائج من 1 إلى 10.")
+        return
+    message = await update.effective_message.reply_text(
+        "⏳ رادار AI Hunter يمسح أزواج USDT السائلة ويقيّم الإشارات الفنية...\n"
+        "قد يستغرق الفحص بعض الوقت. تداول تجريبي فقط."
+    )
+    try:
+        _, _, report = await asyncio.to_thread(run_radar, limit)
+        await message.edit_text(report)
+    except Exception as exc:
+        log.exception("Opportunity radar scan failed")
+        await message.edit_text(f"تعذر إكمال مسح الرادار: {exc}")
 
 
 async def backtest(update: Update, context: ContextTypes.DEFAULT_TYPE):
@@ -187,26 +337,18 @@ async def autostop(update: Update, context: ContextTypes.DEFAULT_TYPE):
 async def help_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if not await guard(update):
         return
-    await update.message.reply_text(
-        "📚 أوامر AI CRYPTO HUNTER V2\n"
-        "/markets — أسعار حقيقية مباشرة من Binance Spot\n"
-        "/cryptosignals — أفضل فرص الشراء مع الأهداف والمخاطرة\n"
-        "/backtest [SYMBOL] [INTERVAL] [CANDLES] — مقارنة 3 استراتيجيات تاريخياً\n"
-        "مثال: /backtest BTCUSDT 1h 500\n"
-        "/quantbacktest [SYMBOL] [CANDLES] — مقارنة كمية مع سلم UP/DOWN لخمس دقائق (ورقي فقط)\n"
-        "مثال: /quantbacktest BTCUSDT 1000\n"
-        "/autostart — تشغيل الفحص الدوري والإشعارات\n"
-        "/autostop — إيقاف الفحص الدوري\n"
-        "/myid — عرض معرّف محادثتك\n"
-        "/paperbuy SYMBOL BUY AMOUNT — شراء افتراضي فقط\n"
-        "/portfolio — المحفظة الافتراضية\n"
-        "/trades — الصفقات الافتراضية المفتوحة\n"
-        "/sell POSITION_ID — إغلاق صفقة افتراضية\n"
-        "/performance — ملخص الأداء\n"
-        "/risk PERCENT — حد الصفقة كنسبة من الرصيد\n"
-        "/stop — إيقاف فتح الصفقات الافتراضية\n"
-        "/resume — استئناف المحاكاة\n"
-        "/resetdemo — إعادة المحفظة التجريبية إلى 1000"
+    await update.effective_message.reply_text(
+        "📚 الاختصارات\n"
+        "/markets — أسعار السوق\n/cryptosignals — الإشارات\n"
+        "/backtest BTCUSDT 1h 500 — اختبار الاستراتيجيات\n"
+        "/quantbacktest BTCUSDT 1000 — الاختبار الكمي\n"
+        "/radar 8 — رادار صيد الفرص\n"
+        "/orderflow BTCUSDT 30 — تدفق الأوامر\n"
+        "/portfolio — المحفظة | /trades — الصفقات\n"
+        "/performance — الأداء | /autostart — التنبيهات\n"
+        "/autostop — إيقاف التنبيهات\n"
+        "للقائمة التفاعلية اكتب /start.",
+        reply_markup=main_menu()
     )
 
 
@@ -254,7 +396,46 @@ async def paperbuy(update: Update, context: ContextTypes.DEFAULT_TYPE):
 async def portfolio(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if not await guard(update):
         return
-    await update.message.reply_text(engine.portfolio(update.effective_chat.id))
+    chat_id = update.effective_chat.id
+    account = engine._account(chat_id)
+    paused = bool(account["paused"])
+    rows = []
+    if WEBAPP_URL:
+        rows.append([InlineKeyboardButton("✨ فتح لوحة التداول الذهبية", web_app=WebAppInfo(url=WEBAPP_URL))])
+    rows.extend([
+        [InlineKeyboardButton("⏸️ إيقاف فتح الصفقات", callback_data="trade:pause"),
+         InlineKeyboardButton("▶️ استئناف", callback_data="trade:resume")],
+        [InlineKeyboardButton("💸 تحويل نصف الرصيد المتاح", callback_data="wallet:half"),
+         InlineKeyboardButton("✍️ تحديد مبلغ", callback_data="wallet:custom")],
+        [InlineKeyboardButton("⬅️ القائمة الرئيسية", callback_data="menu:home")],
+    ])
+    status = "⏸️ متوقف" if paused else "🟢 نشط"
+    dashboard = (
+        "🤖 AI CRYPTO HUNTER — التداول الآلي\n"
+        f"الحالة: {status}\n\n"
+        + engine.portfolio(chat_id)
+        + "\n\nافتح لوحة الهاتف للحصول على الواجهة الرسومية التفاعلية. "
+        "الأرصدة من المحاكاة التجريبية فقط."
+    )
+    await update.effective_message.reply_text(dashboard, reply_markup=InlineKeyboardMarkup(rows))
+
+
+async def withdraw(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    if not await guard(update):
+        return
+    if len(context.args) != 1:
+        await update.effective_message.reply_text("الصيغة: /withdraw 5 — مبلغ افتراضي بعملة USDT.")
+        return
+    try:
+        result = engine.withdraw_to_reserved_wallet(update.effective_chat.id, float(context.args[0]))
+        await update.effective_message.reply_text(
+            f"✅ تم التحويل الدفتري التجريبي: {result['withdrawn']:.2f} USDT\n"
+            f"رصيد التداول المتبقي: {result['trading_balance']:.2f} USDT\n"
+            f"المحفظة الاحتياطية: {result['wallet_balance']:.2f} USDT\n"
+            "استمر الفحص والتداول التجريبي دون إيقاف."
+        )
+    except (ValueError, TypeError) as exc:
+        await update.effective_message.reply_text(f"تعذر التحويل: {exc}")
 
 
 async def trades(update: Update, context: ContextTypes.DEFAULT_TYPE):
@@ -318,12 +499,14 @@ def main():
     if not TOKEN:
         raise SystemExit("Missing TELEGRAM_BOT_TOKEN environment variable")
     app = Application.builder().token(TOKEN).build()
+    # Fibonacci-inspired hierarchy: one primary action, then paired analysis shortcuts.
+    app.add_handler(CallbackQueryHandler(button_router))
     for command, handler in [
-        ("start", start), ("help", help_cmd), ("myid", myid),
-        ("cryptosignals", crypto_signals), ("backtest", backtest), ("quantbacktest", quantbacktest),
+        ("start", start), ("help", help_cmd), ("myid", myid), ("menu", start),
+        ("cryptosignals", crypto_signals), ("radar", radar), ("backtest", backtest), ("quantbacktest", quantbacktest),
         ("autostart", autostart), ("autostop", autostop), ("markets", markets), ("orderflow", orderflow),
         ("signals", signals), ("paperbuy", paperbuy), ("portfolio", portfolio),
-        ("trades", trades), ("sell", sell), ("performance", performance),
+        ("trades", trades), ("sell", sell), ("performance", performance), ("withdraw", withdraw),
         ("risk", risk), ("stop", stop), ("resume", resume), ("resetdemo", resetdemo)
     ]:
         app.add_handler(CommandHandler(command, handler))

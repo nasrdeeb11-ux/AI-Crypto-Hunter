@@ -1,10 +1,17 @@
+import asyncio
+import hashlib
+import hmac
+import json
 import logging
 import os
+import time
+from pathlib import Path
+from urllib.parse import parse_qsl
 
 import telegram.ext._updater as ptb_updater
 import tornado.web
 from telegram import Update
-from telegram.ext import Application, CommandHandler
+from telegram.ext import Application, CallbackQueryHandler, CommandHandler
 from telegram.ext._utils.webhookhandler import WebhookAppClass
 
 import bot
@@ -28,12 +35,84 @@ class HealthHandler(tornado.web.RequestHandler):
         self.write("ok")
 
 
+
+def validate_webapp_init_data(init_data):
+    """Validate Telegram Mini App initData and return the authenticated user."""
+    if not init_data or not TOKEN:
+        raise ValueError("افتح اللوحة من داخل Telegram لتأكيد هويتك.")
+    fields = dict(parse_qsl(init_data, keep_blank_values=True))
+    received_hash = fields.pop("hash", "")
+    if not received_hash:
+        raise ValueError("بيانات جلسة Telegram غير مكتملة.")
+    try:
+        auth_date = int(fields.get("auth_date", "0"))
+    except ValueError as exc:
+        raise ValueError("تاريخ جلسة Telegram غير صالح.") from exc
+    if not auth_date or abs(time.time() - auth_date) > 86400:
+        raise ValueError("انتهت صلاحية جلسة Telegram؛ أعد فتح اللوحة.")
+    check_string = "\n".join(f"{key}={fields[key]}" for key in sorted(fields))
+    secret_key = hmac.new(b"WebAppData", TOKEN.encode(), hashlib.sha256).digest()
+    expected_hash = hmac.new(secret_key, check_string.encode(), hashlib.sha256).hexdigest()
+    if not hmac.compare_digest(expected_hash, received_hash):
+        raise ValueError("تعذر التحقق من جلسة Telegram.")
+    user = json.loads(fields.get("user", "{}"))
+    user_id = int(user.get("id", 0))
+    if not user_id:
+        raise ValueError("تعذر تحديد حساب Telegram.")
+    if bot.ADMIN_CHAT_ID and str(user_id) != bot.ADMIN_CHAT_ID:
+        raise ValueError("هذا التطبيق مخصص للمستخدم المصرح له فقط.")
+    return user_id
+
+
+class MiniAppHandler(tornado.web.RequestHandler):
+    def get(self):
+        self.set_header("Content-Type", "text/html; charset=utf-8")
+        self.set_header("Cache-Control", "no-store")
+        self.write(Path(__file__).with_name("webapp.html").read_text(encoding="utf-8"))
+
+
+class DashboardAPIHandler(tornado.web.RequestHandler):
+    def set_default_headers(self):
+        self.set_header("Content-Type", "application/json; charset=utf-8")
+        self.set_header("Cache-Control", "no-store")
+
+    async def post(self):
+        try:
+            payload = json.loads(self.request.body or b"{}")
+            chat_id = validate_webapp_init_data(payload.get("init_data", ""))
+            action = payload.get("action", "refresh")
+            if action == "pause":
+                bot.engine.set_paused(chat_id, True)
+                data = {"message": "تم إيقاف فتح الصفقات الافتراضية."}
+            elif action == "resume":
+                bot.engine.set_paused(chat_id, False)
+                data = {"message": "استؤنفت المحاكاة الافتراضية."}
+            elif action == "withdraw_profit":
+                result = await asyncio.to_thread(
+                    bot.engine.withdraw_profit_percent, chat_id, payload.get("percent")
+                )
+                data = {"message": f"تم تحويل {result['withdrawn']:.4f} USDT افتراضية إلى الاحتياطي."}
+            elif action == "refresh":
+                data = {}
+            else:
+                raise ValueError("طلب غير معروف.")
+            data["snapshot"] = await asyncio.to_thread(bot.engine.dashboard_snapshot, chat_id)
+            self.write(json.dumps({"ok": True, "data": data}, ensure_ascii=False))
+        except (ValueError, TypeError, KeyError, json.JSONDecodeError) as exc:
+            self.set_status(400)
+            self.write(json.dumps({"ok": False, "error": str(exc)}, ensure_ascii=False))
+        except Exception:
+            log.exception("Mini App dashboard request failed")
+            self.set_status(500)
+            self.write(json.dumps({"ok": False, "error": "تعذر تحميل بيانات اللوحة حالياً."}, ensure_ascii=False))
+
+
 class HealthWebhookApp(WebhookAppClass):
     """Keep PTB's secure Telegram route and add a separate health route."""
 
     def __init__(self, webhook_path, bot, update_queue, secret_token=None):
         super().__init__(webhook_path, bot, update_queue, secret_token)
-        self.add_handlers(r".*$", [(r"/health/?", HealthHandler)])
+        self.add_handlers(r".*$", [(r"/health/?", HealthHandler), (r"/app/?", MiniAppHandler), (r"/api/dashboard/?", DashboardAPIHandler)])
 
 
 # PTB's run_webhook creates its Tornado app through this module-level class.
@@ -50,10 +129,14 @@ def main():
         raise SystemExit("Missing RENDER_EXTERNAL_URL environment variable")
 
     app = Application.builder().token(TOKEN).build()
+    app.add_handler(CallbackQueryHandler(bot.button_router))
 
     handlers = [
         ("start", bot.start), ("help", bot.help_cmd), ("myid", bot.myid),
-        ("cryptosignals", bot.crypto_signals), ("autostart", bot.autostart),
+        ("cryptosignals", bot.crypto_signals), ("radar", bot.radar),
+        ("backtest", bot.backtest), ("quantbacktest", bot.quantbacktest),
+        ("orderflow", bot.orderflow), ("withdraw", bot.withdraw),
+        ("autostart", bot.autostart),
         ("autostop", bot.autostop), ("markets", bot.markets),
         ("signals", bot.signals), ("paperbuy", bot.paperbuy), ("portfolio", bot.portfolio),
         ("trades", bot.trades), ("sell", bot.sell), ("performance", bot.performance),
