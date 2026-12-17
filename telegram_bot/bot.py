@@ -6,6 +6,7 @@ from telegram.ext import Application, CommandHandler, ContextTypes
 from dotenv import load_dotenv
 from simulator import PaperEngine
 from crypto_scanner import scan_market, format_report, get_market_tickers
+from backtester import fetch_closed_klines, compare_strategies, format_comparison
 
 load_dotenv()
 TOKEN = os.getenv("TELEGRAM_BOT_TOKEN", "").strip()
@@ -15,10 +16,12 @@ logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(mess
 log = logging.getLogger("ai-trading-hunter")
 engine = PaperEngine(DB_PATH)
 
+
 def allowed(update: Update) -> bool:
     if not ADMIN_CHAT_ID:
         return True
     return str(update.effective_chat.id) == ADMIN_CHAT_ID
+
 
 async def guard(update: Update) -> bool:
     if not allowed(update):
@@ -26,13 +29,16 @@ async def guard(update: Update) -> bool:
         return False
     return True
 
+
 async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    if not await guard(update): return
+    if not await guard(update):
+        return
     await update.message.reply_text(
-        "🤖 AI Trading Hunter — وضع المحاكاة التعليمية\n\n"
-        "الأسعار والبيانات من Binance Spot مباشرة، والصفقات افتراضية دون أموال حقيقية.\n"
-        "استخدم /help لعرض الأوامر."
+        "🤖 AI CRYPTO HUNTER V2 — وضع التداول التجريبي فقط\n\n"
+        "بيانات السوق للقراءة والتحليل من Binance Spot؛ جميع الصفقات والأرصدة افتراضية.\n"
+        "لا توجد وظيفة لإرسال أوامر شراء أو بيع حقيقية. استخدم /help للأوامر."
     )
+
 
 async def myid(update: Update, context: ContextTypes.DEFAULT_TYPE):
     chat_id = update.effective_chat.id
@@ -41,8 +47,10 @@ async def myid(update: Update, context: ContextTypes.DEFAULT_TYPE):
         "أضفه في GitHub Secrets باسم ADMIN_CHAT_ID لحصر البوت بحسابك."
     )
 
+
 async def crypto_signals(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    if not await guard(update): return
+    if not await guard(update):
+        return
     message = await update.effective_message.reply_text("⏳ جارٍ فحص أزواج USDT من Binance Spot...")
     try:
         results, errors = await asyncio.to_thread(scan_market)
@@ -50,6 +58,33 @@ async def crypto_signals(update: Update, context: ContextTypes.DEFAULT_TYPE):
     except Exception as exc:
         log.exception("Live crypto scan failed")
         await message.edit_text(f"تعذر إكمال الفحص الآن: {exc}\nحاول لاحقاً.")
+
+
+async def backtest(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    if not await guard(update):
+        return
+    symbol = context.args[0].upper() if context.args else "BTCUSDT"
+    interval = context.args[1] if len(context.args) > 1 else "1h"
+    raw_limit = context.args[2] if len(context.args) > 2 else "500"
+    try:
+        limit = int(raw_limit)
+        if not 100 <= limit <= 1000:
+            raise ValueError
+    except ValueError:
+        await update.effective_message.reply_text("الصيغة: /backtest BTCUSDT 1h 500 — عدد الشموع من 100 إلى 1000.")
+        return
+    message = await update.effective_message.reply_text(
+        f"⏳ جارٍ اختبار 3 استراتيجيات على {symbol} ({interval})... الاختبار تاريخي وافتراضي فقط."
+    )
+    try:
+        candles = await asyncio.to_thread(fetch_closed_klines, symbol, interval, limit)
+        results = await asyncio.to_thread(compare_strategies, candles)
+        report = format_comparison(symbol, interval, candles, results)
+        await message.edit_text(report)
+    except Exception as exc:
+        log.exception("Historical paper backtest failed")
+        await message.edit_text(f"تعذر إكمال الاختبار: {exc}")
+
 
 async def scheduled_scan(context: ContextTypes.DEFAULT_TYPE):
     chat_id = context.job.chat_id
@@ -64,7 +99,8 @@ async def scheduled_scan(context: ContextTypes.DEFAULT_TYPE):
 
 
 async def autostart(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    if not await guard(update): return
+    if not await guard(update):
+        return
     if context.job_queue is None:
         await update.effective_message.reply_text("ميزة الجدولة غير متاحة حالياً. تحقق من تثبيت إضافات job-queue.")
         return
@@ -84,7 +120,8 @@ async def autostart(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
 
 async def autostop(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    if not await guard(update): return
+    if not await guard(update):
+        return
     if context.job_queue is None:
         await update.effective_message.reply_text("ميزة الجدولة غير متاحة حالياً.")
         return
@@ -98,28 +135,32 @@ async def autostop(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
 
 async def help_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    if not await guard(update): return
+    if not await guard(update):
+        return
     await update.message.reply_text(
-        "📚 أوامر البوت\n"
+        "📚 أوامر AI CRYPTO HUNTER V2\n"
         "/markets — أسعار حقيقية مباشرة من Binance Spot\n"
-        "/cryptosignals — أفضل 5 فرص شراء مع الأهداف والمخاطرة من Binance\n"
+        "/cryptosignals — أفضل فرص الشراء مع الأهداف والمخاطرة\n"
+        "/backtest [SYMBOL] [INTERVAL] [CANDLES] — مقارنة 3 استراتيجيات تاريخياً\n"
+        "مثال: /backtest BTCUSDT 1h 500\n"
         "/autostart — تشغيل الفحص الدوري والإشعارات\n"
         "/autostop — إيقاف الفحص الدوري\n"
-        "/myid — عرض معرّف محادثتك لتأمين البوت\n"
-        "/signals — تحليل وإشارات مبنية على أسعار Binance الحقيقية\n"
-        "/paperbuy SYMBOL BUY AMOUNT — شراء افتراضي (مثال: /paperbuy BTCUSDT BUY 20)\n"
+        "/myid — عرض معرّف محادثتك\n"
+        "/paperbuy SYMBOL BUY AMOUNT — شراء افتراضي فقط\n"
         "/portfolio — المحفظة الافتراضية\n"
-        "/trades — الصفقات المفتوحة\n"
+        "/trades — الصفقات الافتراضية المفتوحة\n"
         "/sell POSITION_ID — إغلاق صفقة افتراضية\n"
         "/performance — ملخص الأداء\n"
-        "/risk PERCENT — حد الصفقة كنسبة من الرصيد (مثلاً /risk 2)\n"
-        "/stop — إيقاف فتح صفقات افتراضية\n"
+        "/risk PERCENT — حد الصفقة كنسبة من الرصيد\n"
+        "/stop — إيقاف فتح الصفقات الافتراضية\n"
         "/resume — استئناف المحاكاة\n"
         "/resetdemo — إعادة المحفظة التجريبية إلى 1000"
     )
 
+
 async def markets(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    if not await guard(update): return
+    if not await guard(update):
+        return
     message = await update.effective_message.reply_text("⏳ جارٍ جلب أسعار Binance Spot الحقيقية...")
     try:
         rows = await asyncio.to_thread(get_market_tickers, 15)
@@ -132,17 +173,20 @@ async def markets(update: Update, context: ContextTypes.DEFAULT_TYPE):
                 f"\n{row['symbol']} — {row['price']:.8g} USDT"
                 f"\nالتغير: {row['change_pct']:+.2f}% | الحجم: {row['quote_volume']:,.0f} USDT"
             )
-        lines.append("\nالبيانات مباشرة من Binance؛ قد تتغير لحظة بلحظة. التداول افتراضي فقط.")
+        lines.append("\nالبيانات مباشرة من Binance؛ التداول افتراضي فقط.")
         await message.edit_text("\n".join(lines))
     except Exception as exc:
         log.exception("Binance market prices failed")
         await message.edit_text(f"تعذر جلب الأسعار الحقيقية من Binance: {exc}")
 
+
 async def signals(update: Update, context: ContextTypes.DEFAULT_TYPE):
     await crypto_signals(update, context)
 
+
 async def paperbuy(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    if not await guard(update): return
+    if not await guard(update):
+        return
     if len(context.args) != 3:
         await update.message.reply_text("الصيغة: /paperbuy BTCUSDT BUY 20")
         return
@@ -154,16 +198,22 @@ async def paperbuy(update: Update, context: ContextTypes.DEFAULT_TYPE):
         log.exception("Paper buy failed")
         await update.message.reply_text(f"تعذر تنفيذ الصفقة الافتراضية بسعر السوق الحقيقي: {exc}")
 
+
 async def portfolio(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    if not await guard(update): return
+    if not await guard(update):
+        return
     await update.message.reply_text(engine.portfolio(update.effective_chat.id))
 
+
 async def trades(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    if not await guard(update): return
+    if not await guard(update):
+        return
     await update.message.reply_text(engine.trades(update.effective_chat.id))
 
+
 async def sell(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    if not await guard(update): return
+    if not await guard(update):
+        return
     if len(context.args) != 1:
         await update.message.reply_text("الصيغة: /sell POSITION_ID")
         return
@@ -172,12 +222,16 @@ async def sell(update: Update, context: ContextTypes.DEFAULT_TYPE):
     except (ValueError, KeyError) as exc:
         await update.message.reply_text(f"تعذر الإغلاق الافتراضي: {exc}")
 
+
 async def performance(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    if not await guard(update): return
+    if not await guard(update):
+        return
     await update.message.reply_text(engine.performance(update.effective_chat.id))
 
+
 async def risk(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    if not await guard(update): return
+    if not await guard(update):
+        return
     if len(context.args) != 1:
         await update.message.reply_text("حد الصفقة الحالي: استخدم /risk 2 لتحديد 2% من الرصيد.")
         return
@@ -186,20 +240,27 @@ async def risk(update: Update, context: ContextTypes.DEFAULT_TYPE):
     except ValueError as exc:
         await update.message.reply_text(str(exc))
 
+
 async def stop(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    if not await guard(update): return
+    if not await guard(update):
+        return
     engine.set_paused(update.effective_chat.id, True)
     await update.message.reply_text("⛔ تم إيقاف فتح الصفقات الافتراضية.")
 
+
 async def resume(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    if not await guard(update): return
+    if not await guard(update):
+        return
     engine.set_paused(update.effective_chat.id, False)
     await update.message.reply_text("▶️ استؤنفت المحاكاة الافتراضية.")
 
+
 async def resetdemo(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    if not await guard(update): return
+    if not await guard(update):
+        return
     engine.reset(update.effective_chat.id)
     await update.message.reply_text("تمت إعادة المحفظة التجريبية إلى 1000 وحدة افتراضية وحذف صفقاتها.")
+
 
 def main():
     if not TOKEN:
@@ -207,14 +268,16 @@ def main():
     app = Application.builder().token(TOKEN).build()
     for command, handler in [
         ("start", start), ("help", help_cmd), ("myid", myid),
-        ("cryptosignals", crypto_signals), ("autostart", autostart), ("autostop", autostop), ("markets", markets),
+        ("cryptosignals", crypto_signals), ("backtest", backtest),
+        ("autostart", autostart), ("autostop", autostop), ("markets", markets),
         ("signals", signals), ("paperbuy", paperbuy), ("portfolio", portfolio),
         ("trades", trades), ("sell", sell), ("performance", performance),
         ("risk", risk), ("stop", stop), ("resume", resume), ("resetdemo", resetdemo)
     ]:
         app.add_handler(CommandHandler(command, handler))
-    log.info("AI Trading Hunter Telegram paper bot starting")
+    log.info("AI Crypto Hunter V2 paper-only Telegram bot starting")
     app.run_polling(allowed_updates=Update.ALL_TYPES)
+
 
 if __name__ == "__main__":
     main()
