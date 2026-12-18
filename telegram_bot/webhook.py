@@ -210,33 +210,85 @@ class DashboardAPIHandler(tornado.web.RequestHandler):
             elif action == "radar_scan":
                 from crypto_scanner import scan_market
                 results, errors = await asyncio.to_thread(scan_market)
+                now = time.time()
+                # Only recent, authenticated TradingView webhook alerts count as a second source.
+                latest_tv = {}
+                for alert in TRADINGVIEW_ALERTS:
+                    age = now - float(alert.get("time", 0))
+                    if 0 <= age <= 900 and alert.get("symbol") not in latest_tv:
+                        latest_tv[alert["symbol"]] = alert
+
                 by_symbol = {row.get("symbol"): row for row in results}
                 for alert in TRADINGVIEW_ALERTS:
                     match = by_symbol.get(alert["symbol"])
                     if match:
-                        expected = "شراء محتمل" if alert["action"] == "BUY" else "بيع محتمل"
-                        alert["comparison"] = ("متوافق مع الرادار" if match.get("signal") == expected
-                                               else "غير متوافق مع إشارة الرادار")
+                        expected = "شراء محتمل" if alert["action"] == "BUY" else "اتجاه هابط"
+                        alert["comparison"] = ("متوافق مع Binance" if match.get("signal") == expected
+                                               else "متعارض مع Binance")
                         alert["radar_score"] = round(float(match.get("score", 0)), 1)
                     else:
                         alert["comparison"] = "لم تظهر العملة في نتائج الفحص"
+
                 buys = [row for row in results if row.get("signal") == "شراء محتمل"]
-                qualified = [row for row in buys if float(row.get("score", 0)) >= 75
-                             and float(row.get("quote_volume", 0)) >= 5_000_000
-                             and row.get("stop_loss") is not None
-                             and len(row.get("targets", [])) >= 2]
+                qualified = []
                 top = sorted(results, key=lambda row: (float(row.get("score", 0)),
                             float(row.get("quote_volume", 0))), reverse=True)[:5]
+                recommendations = []
+                for row in top:
+                    tv = latest_tv.get(row["symbol"])
+                    bn_side = ("BUY" if row.get("signal") == "شراء محتمل"
+                               else "SELL" if row.get("signal") == "اتجاه هابط" else "WAIT")
+                    tv_side = tv.get("action") if tv else None
+                    if tv_side and bn_side == tv_side == "BUY":
+                        agreement = 100
+                        recommendation = "شراء محتمل — Binance وTradingView متفقان"
+                        reason = "تأكيد من مصدرين؛ يلزم فحص منطقة الدخول ووقف الخسارة."
+                    elif tv_side and bn_side == tv_side == "SELL":
+                        agreement = 100
+                        recommendation = "ضغط هابط متوافق — تجنب الشراء"
+                        reason = "المصدران يشيران للهبوط؛ Spot فقط ولا توجد توصية بيع على المكشوف."
+                    elif tv_side and bn_side in {"BUY", "SELL"} and tv_side != bn_side:
+                        agreement = 0
+                        recommendation = "تعارض بين المصدرين — انتظار"
+                        reason = "إشارة TradingView تخالف تحليل Binance."
+                    elif tv_side:
+                        agreement = 50
+                        recommendation = "توافق جزئي — انتظار"
+                        reason = "أحد المصدرين لا يعطي اتجاهاً مطابقاً."
+                    else:
+                        agreement = None
+                        recommendation = "بيانات مصدر واحد — انتظار تأكيد TradingView"
+                        reason = "تحليل Binance متاح، لكن لا توجد إشارة TradingView حديثة لهذا الزوج."
+                    is_qualified = bool(
+                        bn_side == "BUY" and tv_side == "BUY"
+                        and float(row.get("score", 0)) >= 75
+                        and float(row.get("quote_volume", 0)) >= 5_000_000
+                        and row.get("stop_loss") is not None
+                        and len(row.get("targets", [])) >= 2
+                    )
+                    if is_qualified:
+                        qualified.append(row)
+                    recommendations.append({
+                        "symbol": row["symbol"], "price": row["price"],
+                        "signal": row["signal"], "score": row["score"],
+                        "rsi": row["rsi"], "volume_ratio": row["volume_ratio"],
+                        "agreement": agreement, "sources": "Binance + TradingView" if tv else "Binance فقط",
+                        "tv_action": tv_side, "recommendation": recommendation,
+                        "reason": reason, "qualified": is_qualified,
+                    })
                 data = {
                     "scanned": len(results), "buy_count": len(buys),
                     "qualified_count": len(qualified),
-                    "message": f"تم تحليل {len(results)} زوجاً؛ تعذر تحليل {len(errors)} زوجاً. الرادار يعرض فرصاً ولا يفتح صفقات.",
-                    "top": [{"symbol": row["symbol"], "price": row["price"],
-                             "signal": row["signal"], "score": row["score"],
-                             "rsi": row["rsi"], "volume_ratio": row["volume_ratio"],
-                             "reason": ("اجتازت شروط محرك التداول" if row in qualified else
-                                        "تحتاج تأكيداً إضافياً قبل الدخول")}
-                            for row in top]
+                    "source_status": {
+                        "binance": "متصل — بيانات Spot مباشرة",
+                        "tradingview": ("متصل — توجد تنبيهات حديثة" if latest_tv else
+                                        "بانتظار تنبيه حديث؛ تحقق من إعداد Webhook"),
+                        "bookmap": "غير مدمج بعد — المرحلة التالية",
+                    },
+                    "message": (f"تم تحليل {len(results)} زوجاً؛ تعذر تحليل {len(errors)} زوجاً. "
+                                "التوصية لا تصدر كشراء إلا عند توافق Binance وTradingView؛ "
+                                "Bookmap لم يُربط بعد. الرادار لا ينفذ أوامر."),
+                    "top": recommendations,
                 }
             elif action == "refresh":
                 data = {}
