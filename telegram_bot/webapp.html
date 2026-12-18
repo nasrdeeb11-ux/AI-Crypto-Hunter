@@ -4,13 +4,14 @@
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#080807"><title>AI Crypto Hunter</title>
 <script src="https://telegram.org/js/telegram-web-app.js"></script>
+<script src="https://unpkg.com/lightweight-charts@5.0.8/dist/lightweight-charts.standalone.production.js"></script>
 <style>
 :root{color-scheme:dark;--gold:#ffd36b;--gold2:#a86a08;--green:#00ef91;--red:#ff4a50}
 *{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at 50% -10%,#4b310d 0,#17120a 32%,#050605 76%);color:#fff;font-family:Tahoma,Arial,sans-serif;min-height:100vh;padding:12px 12px 28px}.app{max-width:560px;margin:auto}
 .hero,.panel{position:relative;overflow:hidden;border:1px solid #f0bd4c;border-radius:23px;background:linear-gradient(145deg,#22201a,#080908 58%,#211705);box-shadow:0 0 0 3px #69440f,0 8px 20px #000,inset 0 1px 12px #fff2,0 0 22px #e9a62b35}
 .hero:before,.panel:before{content:"";position:absolute;inset:4px;border:1px solid #9c7029;border-radius:18px;pointer-events:none}
 .hero{padding:13px 13px 10px}.top{display:flex;align-items:center;gap:9px}.bot{font-size:54px;filter:drop-shadow(0 0 12px #ffb52d)}.brand{flex:1;text-align:center}.brand h1{margin:0;color:#ffdc81;font-size:clamp(21px,6vw,30px);font-weight:900;text-shadow:0 3px #714100,0 0 16px #e5a22b}.brand p{margin:3px 0 0;color:#ddd;font-size:12px}.status{border:1px solid #00d77e;color:#00f29a;border-radius:25px;padding:7px 10px;background:#00351d;box-shadow:0 0 14px #00d77e35;font-size:13px;white-space:nowrap}
-.market{height:132px;position:relative;margin-top:8px;border-radius:13px;overflow:hidden;background:linear-gradient(180deg,#0d150f,#080a08);border-bottom:1px solid #b67b1b}canvas{width:100%;height:100%}.controls{position:absolute;left:10px;bottom:9px;display:flex;gap:9px}.iconbtn{width:51px;height:51px;border-radius:16px;background:linear-gradient(145deg,#2c2518,#080908);font-size:25px;border:1px solid var(--gold);box-shadow:0 4px 0 #53370d,0 0 15px #e4a52a45;color:var(--gold)}.iconbtn.stop{border-color:#ff5555;color:#ff5555;box-shadow:0 4px 0 #651d1d,0 0 15px #ff333355}
+.market{height:190px;position:relative;margin-top:8px;border-radius:13px;overflow:hidden;background:linear-gradient(180deg,#0d150f,#080a08);border-bottom:1px solid #b67b1b}.market #chart{position:absolute;inset:0;width:100%;height:100%}canvas{width:100%;height:100%}.chart-tools{position:absolute;top:7px;right:7px;z-index:2;display:flex;gap:6px}.chart-tools select{max-width:112px;border:1px solid #bd8a35;border-radius:8px;background:#090908;color:#ffe2a0;padding:6px;font-size:11px}.chart-message{position:absolute;bottom:8px;right:8px;z-index:2;color:#b9ad92;font-size:10px;background:#080908bb;padding:4px 7px;border-radius:7px}.controls{position:absolute;left:10px;bottom:9px;display:flex;gap:9px}.iconbtn{width:51px;height:51px;border-radius:16px;background:linear-gradient(145deg,#2c2518,#080908);font-size:25px;border:1px solid var(--gold);box-shadow:0 4px 0 #53370d,0 0 15px #e4a52a45;color:var(--gold)}.iconbtn.stop{border-color:#ff5555;color:#ff5555;box-shadow:0 4px 0 #651d1d,0 0 15px #ff333355}
 .balance{margin-top:13px;text-align:center;padding:17px 8px 13px}.caption{font-size:14px;color:#d8bd7c}.amount{font-size:clamp(48px,14vw,78px);line-height:1.18;font-weight:900;color:#ffda75;text-shadow:0 4px 0 #784400,0 0 24px #ffb72d65;direction:ltr}.gain{color:var(--green);font-weight:900;font-size:clamp(22px,6vw,34px);direction:ltr;text-shadow:0 0 14px #00e78c55}
 .stats{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:11px}.stat{text-align:center;padding:13px 7px;min-height:116px;display:flex;flex-direction:column;justify-content:center}.ico{font-size:27px}.label{font-size:14px;color:#d7d0c2;margin:4px 0}.stat strong{font-size:clamp(21px,6vw,29px);color:var(--green);direction:ltr}.stat.reserve strong{color:var(--gold)}
 .section{padding:15px;margin-top:13px}.section h2{margin:0 0 11px;color:var(--gold);font-size:17px}.row{display:flex;justify-content:space-between;gap:9px;padding:9px 0;border-bottom:1px solid #ffffff18;color:#d6d1c5;font-size:13px}.row b{color:#f7dfaa;direction:ltr;white-space:nowrap}.buttons{display:grid;grid-template-columns:1fr 1fr;gap:9px;margin-top:12px}.action,.percent{padding:12px 6px;border-radius:13px;background:linear-gradient(145deg,#2b2110,#0a0a08);border:1px solid #bd8a35;color:#f4d28a;font-weight:800;font-size:14px}.action.danger{border-color:#a83e3e;color:#ff7c7c}.withdraw-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:7px;margin-top:12px}.percent{padding:11px 2px}.percent:disabled{opacity:.35}.position{padding:10px 0;border-bottom:1px solid #ffffff18;font-size:13px}.position b{color:var(--gold)}.note{text-align:center;color:#aaa396;font-size:11px;padding:13px 4px}.toast{position:fixed;bottom:16px;left:12px;right:12px;max-width:520px;margin:auto;background:#18140c;border:1px solid #dcae4c;border-radius:13px;padding:12px;text-align:center;display:none;z-index:5}
@@ -78,7 +79,7 @@
  </div><div class="home-note">واجهة تحكم مرئية بألوان وأيقونات خاصة · التداول تجريبي فقط</div>
 </section>
 <div id="dashboard-screen"><main class="app">
-<header class="hero"><div class="top"><div class="bot"><span class="robot-mark"><svg viewBox="0 0 120 120" role="img" aria-label="روبوت AI Crypto Hunter"><use href="#crypto-hunter-robot"/></svg></span></div><div class="brand"><h1>AI Crypto Hunter</h1><p>Smart Trading Bot · التداول الآلي</p></div><div class="status" id="status">● نشط</div></div><div class="market"><canvas id="chart"></canvas><div class="controls"><button class="iconbtn stop" id="pause" aria-label="إيقاف التداول">Ⅱ</button><button class="iconbtn" id="wallet" aria-label="المحفظة الاحتياطية">▣</button></div></div></header>
+<header class="hero"><div class="top"><div class="bot"><span class="robot-mark"><svg viewBox="0 0 120 120" role="img" aria-label="روبوت AI Crypto Hunter"><use href="#crypto-hunter-robot"/></svg></span></div><div class="brand"><h1>AI Crypto Hunter</h1><p>Smart Trading Bot · التداول الآلي</p></div><div class="status" id="status">● نشط</div></div><div class="market"><div id="chart" aria-label="مخطط شموع Binance Spot"></div><div class="chart-tools"><select id="chartSymbol" aria-label="زوج التداول"><option>BTCUSDT</option><option>ETHUSDT</option><option>BNBUSDT</option><option>SOLUSDT</option></select><select id="chartInterval" aria-label="الفترة الزمنية"><option value="15m">15 دقيقة</option><option value="1h" selected>ساعة</option><option value="4h">4 ساعات</option></select></div><div class="chart-message" id="chartMessage">بانتظار بيانات السوق</div><div class="controls"><button class="iconbtn stop" id="pause" aria-label="إيقاف التداول">Ⅱ</button><button class="iconbtn" id="wallet" aria-label="المحفظة الاحتياطية">▣</button></div></div></header>
 <section class="panel balance"><div class="caption">إجمالي قيمة المحفظة التجريبية</div><div class="amount" id="equity">$—</div><div class="gain" id="pnl">+$— · —%</div></section>
 <div class="stats"><section class="panel stat"><div class="ico">📈</div><div class="label">ربح اليوم المحقق</div><strong id="daily">+$0.0000</strong></section><section class="panel stat reserve"><div class="ico">🛡️</div><div class="label">المحفظة الاحتياطية</div><strong id="reserve">$0.0000</strong></section></div>
 <section class="panel section"><h2>◈ تفاصيل التداول التجريبي</h2><div class="row"><span>الرصيد المتاح للتداول</span><b id="cash">$0.0000</b></div><div class="row"><span>قيمة الصفقات المفتوحة</span><b id="openValue">$0.0000</b></div><div class="row"><span>الربح/الخسارة المحققة</span><b id="realized">$0.0000</b></div><div class="row"><span>الربح/الخسارة غير المحققة</span><b id="unrealized">$0.0000</b></div><div class="row"><span>الصفقات المفتوحة / المغلقة</span><b id="counts">0 / 0</b></div><div class="buttons"><button class="action danger" id="stopText">Ⅱ إيقاف التداول</button><button class="action" id="resume">▶ استئناف التداول</button></div></section>
@@ -128,14 +129,44 @@ async function runRadar(){const b=$("radarScan");b.disabled=true;b.textContent="
 $("radarScan").onclick=runRadar;$("radarRefresh").onclick=runRadar;
 function toggle(){action(window.__paused?"resume":"pause")}
 $("pause").onclick=()=>action($("status").textContent.includes("متوقف")?"resume":"pause");$("stopText").onclick=()=>action("pause");$("resume").onclick=()=>action("resume");$("wallet").onclick=()=>$("withdraw").scrollIntoView({behavior:"smooth",block:"center"});$("saveTradeAmount").onclick=()=>{const amount=Number($("tradeAmountInput").value);if(!Number.isFinite(amount)||amount<=0){toast("أدخل مبلغاً أكبر من صفر.");return;}action("set_trade_amount",{amount});};document.querySelectorAll("[data-percent]").forEach(b=>b.onclick=()=>{if(confirm("تحويل "+b.dataset.percent+"% من صافي الأرباح المحققة إلى المحفظة الاحتياطية؟"))action("withdraw_profit",{percent:Number(b.dataset.percent)})});
-function draw(){const c=$("chart"),x=c.getContext("2d"),w=c.clientWidth,h=c.clientHeight,d=window.devicePixelRatio||1;c.width=w*d;c.height=h*d;x.scale(d,d);x.strokeStyle="#80601f55";x.lineWidth=1;for(let y=20;y<h;y+=28){x.beginPath();x.moveTo(0,y);x.lineTo(w,y);x.stroke()}let p=h*.57;for(let i=0;i<39;i++){const a=8+i*(w-16)/39;p+=Math.sin(i*1.5)*5+(i%4===0?4:-1);const up=Math.sin(i*1.7)>-.15,t=Math.max(8,Math.min(h-20,p-12)),b=t+17+(i%4)*5;x.strokeStyle=x.fillStyle=up?"#00d889":"#f04444";x.beginPath();x.moveTo(a+3,t-8);x.lineTo(a+3,b+8);x.stroke();x.fillRect(a,t,6,Math.max(5,b-t))}x.strokeStyle="#ffc34d";x.lineWidth=2;x.beginPath();x.moveTo(w*.4,h*.82);x.quadraticCurveTo(w*.7,h*.5,w*.9,h*.15);x.stroke();x.fillStyle="#ffc34d";x.beginPath();x.moveTo(w*.9,h*.15);x.lineTo(w*.86,h*.18);x.lineTo(w*.89,h*.22);x.fill()}
+let marketChart=null,candleSeries=null,chartLoading=false;
+async function loadChart(){
+ if(chartLoading)return;
+ const box=$("chart"),message=$("chartMessage");
+ if(!window.LightweightCharts){message.textContent="تعذر تحميل مكتبة الرسم؛ تحقق من الاتصال.";return;}
+ chartLoading=true;message.textContent="جارٍ تحميل شموع السوق...";
+ try{
+  const symbol=$("chartSymbol").value,interval=$("chartInterval").value;
+  const data=await api("market_chart",{symbol,interval});
+  if(!marketChart){
+   marketChart=LightweightCharts.createChart(box,{
+    width:box.clientWidth,height:box.clientHeight,
+    layout:{background:{type:LightweightCharts.ColorType.Solid,color:"#080a08"},textColor:"#d8bd7c"},
+    grid:{vertLines:{color:"#80601f22"},horzLines:{color:"#80601f22"}},
+    rightPriceScale:{borderColor:"#80601f55"},
+    timeScale:{borderColor:"#80601f55",timeVisible:true,secondsVisible:false},
+    localization:{locale:"ar"}
+   });
+   candleSeries=marketChart.addSeries(LightweightCharts.CandlestickSeries,{
+    upColor:"#00d889",downColor:"#f04444",borderVisible:false,
+    wickUpColor:"#00d889",wickDownColor:"#f04444"
+   });
+   if(window.ResizeObserver){new ResizeObserver(entries=>{for(const entry of entries){const r=entry.contentRect;if(r.width&&r.height)marketChart.applyOptions({width:r.width,height:r.height});}}).observe(box);}
+  }
+  candleSeries.setData(data.candles||[]);
+  marketChart.timeScale().fitContent();
+  message.textContent=symbol+" · "+interval+" · شموع مغلقة من Binance";
+ }catch(e){message.textContent=e.message||"تعذر تحميل بيانات الرسم.";}
+ finally{chartLoading=false;}
+}
+
 
 document.querySelectorAll("[data-page]").forEach(btn=>btn.addEventListener("click",()=>{
  const page=btn.dataset.page;
- if(page==="portfolio"){document.getElementById("home-screen").style.display="none";document.getElementById("dashboard-screen").style.display="block";refresh();return;}
+ if(page==="portfolio"){document.getElementById("home-screen").style.display="none";document.getElementById("dashboard-screen").style.display="block";refresh();loadChart();return;}
  if(page==="help"){tg?.sendData("help");return;}
  tg?.sendData("page:"+page);
 }));
-window.addEventListener("resize",draw);draw();setInterval(()=>{if(document.getElementById("dashboard-screen").style.display==="block")refresh()},10000);
+$("chartSymbol").addEventListener("change",loadChart);$("chartInterval").addEventListener("change",loadChart);setInterval(()=>{if(document.getElementById("dashboard-screen").style.display==="block"){refresh();loadChart();}},60000);
 })();
 </script></body></html>
