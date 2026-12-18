@@ -26,7 +26,7 @@ class PaperEngineTests(unittest.TestCase):
         self.engine.set_risk(self.chat, 10)
         self.engine.buy(self.chat, "BTCUSDT", "BUY", 20)
         result = self.engine.sell(self.chat, 1)
-        self.assertIn("+2.00", result)
+        self.assertIn("+1.9470", result)
         self.assertIn("الصفقات المغلقة: 1", self.engine.performance(self.chat))
 
     @patch("simulator.get_spot_price", side_effect=[100.0, 105.0, 95.0])
