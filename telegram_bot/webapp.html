@@ -110,7 +110,13 @@
 <div class="row"><span>فرص اجتازت شروط دخول المحرك (75/100)</span><b id="radarQualified">—</b></div>
 <div class="row"><span>آخر فحص</span><b id="radarLast">لم يبدأ بعد</b></div>
 <div class="radar-actions"><button class="action" id="radarScan">⌁ ابدأ مسح السوق</button><button class="action" id="radarRefresh">تحديث النتائج</button></div>
-<div class="note" id="radarMessage">المسح يستخدم بيانات Binance Spot الحقيقية وفترة شمعة ساعة مغلقة. الرادار لا يفتح صفقات بنفسه.</div>
+<div class="note" id="radarMessage">المسح يستخدم Binance Spot ويقارن مع تنبيهات TradingView الحديثة. Bookmap سيضاف في مرحلة لاحقة.</div>
+<div class="radar-result" id="sourceComparison">
+ <div class="row"><b style="color:#ffdc80">مصادر التحليل والمطابقة</b><b>الحالة</b></div>
+ <div class="row"><span>Binance Spot</span><b id="sourceBinance">جارٍ التحقق</b></div>
+ <div class="row"><span>TradingView</span><b id="sourceTradingView">بانتظار التنبيه</b></div>
+ <div class="row"><span>Bookmap</span><b id="sourceBookmap">غير مدمج بعد</b></div>
+</div>
 <div id="radarResults"><div class="note">اضغط «ابدأ مسح السوق» لعرض أفضل خمس فرص حقيقية.</div></div>
 <div class="radar-result" id="tv-alert-panel">
  <div class="row"><span style="color:#ffdc80;font-weight:900">🔔 تنبيهات TradingView</span><b id="tvAlertCount">0</b></div>
@@ -130,7 +136,7 @@ function render(d){$("equity").textContent=money(d.equity);const base=d.equity-d
 async function refresh(){try{render((await api("refresh")).snapshot)}catch(e){toast(e.message)}}
 let radarTimer=null;
 async function action(name,extra={}){try{const d=await api(name,extra);if(d.snapshot)render(d.snapshot);else await refresh();toast(d.message||"تم تنفيذ العملية التجريبية.");if(name==="resume"){if(radarTimer)clearInterval(radarTimer);runRadar();radarTimer=setInterval(()=>{if(document.getElementById("dashboard-screen").style.display==="block")runRadar()},300000);}else if(name==="pause"){if(radarTimer){clearInterval(radarTimer);radarTimer=null;}$("radarStatus").textContent="● متوقف مع التداول";}}catch(e){toast(e.message)}}
-function renderRadar(data){$("radarScanned").textContent=data.scanned??"—";$("radarBuys").textContent=data.buy_count??"—";$("radarQualified").textContent=data.qualified_count??"—";$("radarLast").textContent=new Date().toLocaleTimeString("ar",{hour:"2-digit",minute:"2-digit",second:"2-digit"});$("radarMessage").textContent=data.message||"اكتمل تحليل السوق.";const rows=data.top||[];$("radarResults").innerHTML=rows.length?rows.map((r,i)=>'<div class="radar-result"><div class="row"><span><b style="color:#ffdc80">'+(i+1)+'. '+r.symbol+'</b> · '+r.signal+'</span><b>'+Number(r.score).toFixed(0)+'/100</b></div><div class="radar-meta">السعر: '+money(r.price)+' · RSI: '+Number(r.rsi).toFixed(1)+' · حجم التداول: '+Number(r.volume_ratio).toFixed(2)+'x</div><div class="scorebar"><i style="width:'+Math.max(0,Math.min(100,Number(r.score)))+'%"></i></div><div class="radar-meta">'+(r.reason||"تقييم فني مبني على EMA وRSI وحجم التداول")+'</div></div>').join(""):'<div class="note">لم تظهر فرص شراء محتملة في هذه الدورة. الرادار سيواصل الفحص عند طلب تحديث جديد.</div>';}
+function renderRadar(data){$("radarScanned").textContent=data.scanned??"—";$("radarBuys").textContent=data.buy_count??"—";$("radarQualified").textContent=data.qualified_count??"—";$("radarLast").textContent=new Date().toLocaleTimeString("ar",{hour:"2-digit",minute:"2-digit",second:"2-digit"});$("radarMessage").textContent=data.message||"اكتمل تحليل السوق.";const ss=data.source_status||{};$("sourceBinance").textContent=ss.binance||"غير معروف";$("sourceTradingView").textContent=ss.tradingview||"بانتظار التنبيه";$("sourceBookmap").textContent=ss.bookmap||"غير مدمج بعد";const rows=data.top||[];$("radarResults").innerHTML=rows.length?rows.map((r,i)=>'<div class="radar-result"><div class="row"><span><b style="color:#ffdc80">'+(i+1)+'. '+r.symbol+'</b> · '+r.recommendation+'</span><b>'+Number(r.score).toFixed(0)+'/100</b></div><div class="radar-meta">السعر: '+money(r.price)+' · RSI: '+Number(r.rsi).toFixed(1)+' · حجم التداول: '+Number(r.volume_ratio).toFixed(2)+'x</div><div class="scorebar"><i style="width:'+Math.max(0,Math.min(100,Number(r.score)))+'%"></i></div><div class="radar-meta">المصادر: '+r.sources+' · '+(r.agreement===null?'المطابقة: غير مكتملة':'المطابقة: '+r.agreement+'%')+'</div><div class="radar-meta">'+(r.reason||"تقييم فني مبني على بيانات السوق والتنبيهات")+'</div></div>').join(""):'<div class="note">لم تظهر نتائج في هذه الدورة.</div>';}
 function renderTradingViewAlerts(data){
  const alerts=data.alerts||[];
  $("tvAlertCount").textContent=alerts.length;
