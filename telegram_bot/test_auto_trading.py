@@ -59,12 +59,12 @@ class PaperAutoTradingTests(unittest.TestCase):
     @patch("crypto_scanner.scan_market", return_value=([candidate("ETHUSDT")], []))
     def test_open_position_is_protected_while_paused(self, scan, price):
         self.engine.set_auto_enabled(123, True)
-        with patch("crypto_scanner.get_spot_price", return_value=100.0), \\
+        with patch("crypto_scanner.get_spot_price", return_value=100.0), \
              patch("simulator.get_spot_price", return_value=100.0):
             self.engine.auto_cycle(123)
         scan.reset_mock()
         self.engine.set_paused(123, True)
-        with patch("crypto_scanner.get_spot_price", return_value=111.0), \\
+        with patch("crypto_scanner.get_spot_price", return_value=111.0), \
              patch("simulator.get_spot_price", return_value=111.0):
             events = self.engine.auto_cycle(123)
         row = self.engine.db.execute(
