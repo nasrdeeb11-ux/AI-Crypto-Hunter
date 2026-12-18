@@ -15,6 +15,7 @@ from telegram.ext import Application, CallbackQueryHandler, CommandHandler, Mess
 from telegram.ext._utils.webhookhandler import WebhookAppClass
 
 import bot
+from backtester import fetch_closed_klines
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
 # httpx logs full Telegram Bot API URLs at INFO, which contain the bot token.
@@ -108,6 +109,29 @@ class DashboardAPIHandler(tornado.web.RequestHandler):
                     bot.engine.set_auto_trade_amount, chat_id, payload.get("amount")
                 )
                 data = {"message": f"تم تحديد حجم الصفقة الجديدة على {amount:.4f} USDT افتراضية."}
+            elif action == "market_chart":
+                symbol = str(payload.get("symbol", "BTCUSDT")).upper()
+                interval = str(payload.get("interval", "1h"))
+                if symbol not in {"BTCUSDT", "ETHUSDT", "BNBUSDT", "SOLUSDT"}:
+                    raise ValueError("اختر زوجاً من القائمة المدعومة.")
+                if interval not in {"15m", "1h", "4h"}:
+                    raise ValueError("الفترة الزمنية غير مدعومة.")
+                candles = await asyncio.to_thread(fetch_closed_klines, symbol, interval, 120)
+                data = {
+                    "symbol": symbol,
+                    "interval": interval,
+                    "candles": [
+                        {
+                            "time": int(row["close_time"] // 1000),
+                            "open": row["open"],
+                            "high": row["high"],
+                            "low": row["low"],
+                            "close": row["close"],
+                        }
+                        for row in candles
+                    ],
+                    "message": "شموع Binance Spot المغلقة — بيانات سوق حقيقية، دون تنفيذ أوامر.",
+                }
             elif action == "radar_scan":
                 from crypto_scanner import scan_market
                 results, errors = await asyncio.to_thread(scan_market)
