@@ -5,6 +5,7 @@ import json
 import logging
 import os
 import time
+from collections import deque
 from pathlib import Path
 from urllib.parse import parse_qsl
 
@@ -29,6 +30,11 @@ WEBHOOK_SECRET = os.getenv("WEBHOOK_SECRET", "").strip()
 BASE_URL = os.getenv("RENDER_EXTERNAL_URL", "").rstrip("/")
 PORT = int(os.getenv("PORT", "10000"))
 WEBHOOK_PATH = "telegram"
+TRADINGVIEW_WEBHOOK_SECRET = os.getenv("TRADINGVIEW_WEBHOOK_SECRET", "").strip()
+TRADINGVIEW_ALERTS = deque(maxlen=50)
+TRADINGVIEW_ALERT_IDS = set()
+TRADINGVIEW_ALERT_RATE = {}
+TRADINGVIEW_ALLOWED_SYMBOLS = {"BTCUSDT", "ETHUSDT", "BNBUSDT", "SOLUSDT"}
 
 
 class HealthHandler(tornado.web.RequestHandler):
@@ -67,6 +73,70 @@ def validate_webapp_init_data(init_data):
     if bot.ADMIN_CHAT_ID and str(user_id) != bot.ADMIN_CHAT_ID:
         raise ValueError("هذا التطبيق مخصص للمستخدم المصرح له فقط.")
     return user_id
+
+
+class TradingViewAlertHandler(tornado.web.RequestHandler):
+    """Receive TradingView alerts for radar display only; never place orders."""
+
+    def post(self):
+        if not TRADINGVIEW_WEBHOOK_SECRET:
+            self.set_status(503)
+            self.write({"ok": False, "error": "TradingView webhook is not configured."})
+            return
+        if len(self.request.body or b"") > 8192:
+            self.set_status(413)
+            self.write({"ok": False, "error": "Payload too large."})
+            return
+        try:
+            payload = json.loads(self.request.body or b"{}")
+            supplied_secret = str(payload.get("secret", ""))
+            if not hmac.compare_digest(supplied_secret, TRADINGVIEW_WEBHOOK_SECRET):
+                self.set_status(401)
+                self.write({"ok": False, "error": "Unauthorized."})
+                return
+            now = time.time()
+            client_ip = self.request.remote_ip or "unknown"
+            recent = [stamp for stamp in TRADINGVIEW_ALERT_RATE.get(client_ip, []) if now - stamp < 60]
+            if len(recent) >= 20:
+                self.set_status(429)
+                self.write({"ok": False, "error": "Rate limit exceeded."})
+                return
+            recent.append(now)
+            TRADINGVIEW_ALERT_RATE[client_ip] = recent
+            alert_id = str(payload.get("alert_id", "")).strip()
+            symbol = str(payload.get("symbol", "")).upper().strip()
+            side = str(payload.get("action", "")).upper().strip()
+            if not alert_id or len(alert_id) > 120:
+                raise ValueError("alert_id is required.")
+            if symbol not in TRADINGVIEW_ALLOWED_SYMBOLS:
+                raise ValueError("Unsupported symbol.")
+            if side not in {"BUY", "SELL"}:
+                raise ValueError("action must be BUY or SELL.")
+            if alert_id in TRADINGVIEW_ALERT_IDS:
+                self.write({"ok": True, "duplicate": True})
+                return
+            timestamp = float(payload.get("timestamp", 0))
+            if timestamp > 10000000000:
+                timestamp /= 1000
+            if not timestamp or abs(now - timestamp) > 300:
+                raise ValueError("Alert timestamp is stale or invalid.")
+            price = float(payload.get("price", 0))
+            if price <= 0 or price != price or price == float("inf"):
+                raise ValueError("Invalid alert price.")
+            alert = {
+                "id": alert_id, "symbol": symbol, "action": side,
+                "price": price, "time": int(timestamp),
+                "timeframe": str(payload.get("timeframe", ""))[:12],
+                "comparison": "بانتظار مقارنة الرادار",
+            }
+            if len(TRADINGVIEW_ALERTS) == TRADINGVIEW_ALERTS.maxlen:
+                TRADINGVIEW_ALERT_IDS.discard(TRADINGVIEW_ALERTS[-1]["id"])
+            TRADINGVIEW_ALERTS.appendleft(alert)
+            TRADINGVIEW_ALERT_IDS.add(alert_id)
+            self.write({"ok": True, "received": True, "display": "radar"})
+        except (ValueError, TypeError, json.JSONDecodeError):
+            self.set_status(400)
+            self.write({"ok": False, "error": "Invalid TradingView alert payload."})
 
 
 class MiniAppHandler(tornado.web.RequestHandler):
@@ -132,9 +202,24 @@ class DashboardAPIHandler(tornado.web.RequestHandler):
                     ],
                     "message": "شموع Binance Spot المغلقة — بيانات سوق حقيقية، دون تنفيذ أوامر.",
                 }
+            elif action == "tradingview_alerts":
+                data = {
+                    "configured": bool(TRADINGVIEW_WEBHOOK_SECRET),
+                    "alerts": list(TRADINGVIEW_ALERTS)[:20],
+                }
             elif action == "radar_scan":
                 from crypto_scanner import scan_market
                 results, errors = await asyncio.to_thread(scan_market)
+                by_symbol = {row.get("symbol"): row for row in results}
+                for alert in TRADINGVIEW_ALERTS:
+                    match = by_symbol.get(alert["symbol"])
+                    if match:
+                        expected = "شراء محتمل" if alert["action"] == "BUY" else "بيع محتمل"
+                        alert["comparison"] = ("متوافق مع الرادار" if match.get("signal") == expected
+                                               else "غير متوافق مع إشارة الرادار")
+                        alert["radar_score"] = round(float(match.get("score", 0)), 1)
+                    else:
+                        alert["comparison"] = "لم تظهر العملة في نتائج الفحص"
                 buys = [row for row in results if row.get("signal") == "شراء محتمل"]
                 qualified = [row for row in buys if float(row.get("score", 0)) >= 75
                              and float(row.get("quote_volume", 0)) >= 5_000_000
@@ -173,7 +258,12 @@ class HealthWebhookApp(WebhookAppClass):
 
     def __init__(self, webhook_path, bot, update_queue, secret_token=None):
         super().__init__(webhook_path, bot, update_queue, secret_token)
-        self.add_handlers(r".*$", [(r"/health/?", HealthHandler), (r"/app/?", MiniAppHandler), (r"/api/dashboard/?", DashboardAPIHandler)])
+        self.add_handlers(r".*$", [
+            (r"/health/?", HealthHandler),
+            (r"/app/?", MiniAppHandler),
+            (r"/api/dashboard/?", DashboardAPIHandler),
+            (r"/api/tradingview/alert/?", TradingViewAlertHandler),
+        ])
 
 
 # PTB's run_webhook creates its Tornado app through this module-level class.
