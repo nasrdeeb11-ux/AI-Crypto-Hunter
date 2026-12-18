@@ -182,7 +182,7 @@ class DashboardAPIHandler(tornado.web.RequestHandler):
             elif action == "market_chart":
                 symbol = str(payload.get("symbol", "BTCUSDT")).upper()
                 interval = str(payload.get("interval", "1h"))
-                if symbol not in {"BTCUSDT", "ETHUSDT", "BNBUSDT", "SOLUSDT"}:
+                if symbol not in {"BTCUSDT", "ETHUSDT", "BNBUSDT", "SOLUSDT", "XRPUSDT", "ADAUSDT", "DOGEUSDT", "TRXUSDT", "TONUSDT", "DOTUSDT", "LINKUSDT", "AVAXUSDT", "SHIBUSDT", "LTCUSDT", "BCHUSDT", "NEARUSDT", "UNIUSDT", "APTUSDT", "ARBUSDT", "OPUSDT", "INJUSDT", "SUIUSDT", "SEIUSDT", "ATOMUSDT", "ICPUSDT", "AAVEUSDT", "ETCUSDT", "FILUSDT", "RENDERUSDT", "FETUSDT", "TAOUSDT", "WIFUSDT", "PEPEUSDT", "BONKUSDT", "FLOKIUSDT", "JUPUSDT", "PYTHUSDT", "GALAUSDT", "SANDUSDT", "MANAUSDT", "AXSUSDT", "HBARUSDT", "VETUSDT", "ALGOUSDT", "QNTUSDT", "RUNEUSDT", "CRVUSDT", "DYDXUSDT", "ENSUSDT", "ARUSDT"}:
                     raise ValueError("اختر زوجاً من القائمة المدعومة.")
                 if interval not in {"15m", "1h", "4h"}:
                     raise ValueError("الفترة الزمنية غير مدعومة.")
