@@ -51,6 +51,12 @@ class MiniAppOwnerAuthenticationTests(unittest.TestCase):
         with patch.object(webhook, "TOKEN", "test-token"), patch.object(bot, "ADMIN_CHAT_ID", "12345"):
             self.assertEqual(webhook.validate_webapp_init_data(data), 12345)
 
+    def test_future_dated_init_data_is_rejected(self):
+        data = make_init_data(12345, "test-token", auth_date=time.time() + 600)
+        with patch.object(webhook, "TOKEN", "test-token"), patch.object(bot, "ADMIN_CHAT_ID", "12345"):
+            with self.assertRaisesRegex(ValueError, "توقيتها غير صالح"):
+                webhook.validate_webapp_init_data(data)
+
     def test_stale_init_data_is_rejected(self):
         data = make_init_data(12345, "test-token", auth_date=time.time() - 7200)
         with patch.object(webhook, "TOKEN", "test-token"), patch.object(bot, "ADMIN_CHAT_ID", "12345"):
