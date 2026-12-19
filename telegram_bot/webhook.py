@@ -238,7 +238,7 @@ class DashboardAPIHandler(tornado.web.RequestHandler):
                 interval = str(payload.get("interval", "1h"))
                 if not TRADINGVIEW_SYMBOL_PATTERN.fullmatch(symbol) or len(symbol) <= 4:
                     raise ValueError("أدخل زوج Binance Spot USDT صالحاً.")
-                if interval not in {"15m", "1h", "4h"}:
+                if interval not in {"5m", "15m", "1h"}:
                     raise ValueError("الفترة الزمنية غير مدعومة.")
                 from crypto_scanner import scan_symbol
                 candles, analysis = await asyncio.gather(
@@ -261,6 +261,7 @@ class DashboardAPIHandler(tornado.web.RequestHandler):
                             "high": row["high"],
                             "low": row["low"],
                             "close": row["close"],
+                            "volume": row["volume"],
                         }
                         for row in candles
                     ],
