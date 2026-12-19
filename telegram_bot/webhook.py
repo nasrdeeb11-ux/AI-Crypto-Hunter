@@ -96,8 +96,8 @@ class HealthHandler(tornado.web.RequestHandler):
     """Simple public health check for hosting monitors."""
 
     def get(self):
+        _security_headers(self)
         self.set_header("Content-Type", "text/plain; charset=utf-8")
-        self.set_header("Cache-Control", "no-store")
         self.write("ok")
 
 
@@ -180,6 +180,12 @@ class TradingViewAlertHandler(tornado.web.RequestHandler):
             self.set_status(413)
             self.write({"ok": False, "error": "Payload too large."})
             return
+        now = time.time()
+        client_ip = self.request.remote_ip or "unknown"
+        if not _allow_rate(TRADINGVIEW_ALERT_RATE, client_ip, 20, 60, now):
+            self.set_status(429)
+            self.write({"ok": False, "error": "Rate limit exceeded."})
+            return
         try:
             payload = json.loads(self.request.body or b"{}")
             if not isinstance(payload, dict):
@@ -188,12 +194,6 @@ class TradingViewAlertHandler(tornado.web.RequestHandler):
             if not hmac.compare_digest(supplied_secret, TRADINGVIEW_WEBHOOK_SECRET):
                 self.set_status(401)
                 self.write({"ok": False, "error": "Unauthorized."})
-                return
-            now = time.time()
-            client_ip = self.request.remote_ip or "unknown"
-            if not _allow_rate(TRADINGVIEW_ALERT_RATE, client_ip, 20, 60, now):
-                self.set_status(429)
-                self.write({"ok": False, "error": "Rate limit exceeded."})
                 return
             alert_id = str(payload.get("alert_id", "")).strip()
             symbol = str(payload.get("symbol", "")).upper().strip()
