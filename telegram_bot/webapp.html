@@ -139,7 +139,23 @@ body{padding:7px 7px 24px;background:radial-gradient(ellipse at 50% -5%,#30210d 
 .portfolio-cards.portfolio-stack>.balance .amount{font-size:clamp(38px,11vw,58px)}
 .portfolio-cards.portfolio-stack>.balance .caption{font-size:clamp(12px,3.5vw,16px)}
 .portfolio-cards.portfolio-stack>.balance .gain{font-size:clamp(19px,5.5vw,29px)}
-</style></head>
+</style><style>
+/* Compact chart layout on Telegram mobile: keep clear of Telegram's close and collapse controls. */
+@media(max-width:600px){
+ #dashboard-screen .chart-shell{margin-top:24px;padding:5px 5px 4px;border-radius:17px}
+ #dashboard-screen .chart-toolbar{margin:0 0 5px;padding:2px 3px}
+ #dashboard-screen .chart-tools{gap:4px}
+ #dashboard-screen .symbol-picker{height:34px;flex:1.08;padding:0 5px;gap:4px}
+ #dashboard-screen .chart-tools select#chartSymbol{font-size:clamp(9px,3vw,13px)}
+ #dashboard-screen .timeframe-switch{gap:3px}
+ #dashboard-screen .timeframe{height:32px;padding:4px 2px;font-size:clamp(10px,3vw,13px);border-radius:8px}
+ #dashboard-screen .chart-heat-jump{height:32px;padding:4px 5px;font-size:clamp(8px,2.5vw,11px);border-radius:8px}
+ #dashboard-screen .market{height:clamp(185px,48vw,285px);border-radius:13px}
+ #dashboard-screen .chart-levels{min-height:34px;margin:3px 1px 0;padding:4px 3px}
+ #dashboard-screen .summary-pair,#dashboard-screen .summary-profit,#dashboard-screen .summary-risk{font-size:clamp(7px,2vw,10px)}
+}
+</style>
+</head>
 <body><svg aria-hidden="true" width="0" height="0" style="position:absolute;overflow:hidden"><defs>
 <linearGradient id="rb-metal" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#fff" /><stop offset=".22" stop-color="#aeb9c2"/><stop offset=".48" stop-color="#45515d"/><stop offset=".72" stop-color="#e2e8ec"/><stop offset="1" stop-color="#626c76"/></linearGradient>
 <linearGradient id="rb-gold" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#fff0a8"/><stop offset=".35" stop-color="#d79a27"/><stop offset=".68" stop-color="#80500e"/><stop offset="1" stop-color="#ffdc78"/></linearGradient>
