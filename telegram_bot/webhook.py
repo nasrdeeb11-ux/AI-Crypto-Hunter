@@ -126,9 +126,15 @@ def _security_headers(handler):
 
 def validate_webapp_init_data(init_data):
     """Validate Telegram Mini App initData and return the authenticated user."""
-    if not init_data or not TOKEN:
+    if not isinstance(init_data, str) or not init_data or len(init_data) > 16384 or not TOKEN:
         raise ValueError("افتح اللوحة من داخل Telegram لتأكيد هويتك.")
-    fields = dict(parse_qsl(init_data, keep_blank_values=True))
+    try:
+        pairs = parse_qsl(init_data, keep_blank_values=True, strict_parsing=True, max_num_fields=32)
+    except ValueError as exc:
+        raise ValueError("بيانات جلسة Telegram غير صالحة.") from exc
+    if len({key for key, _ in pairs}) != len(pairs):
+        raise ValueError("بيانات جلسة Telegram تحتوي حقولاً مكررة.")
+    fields = dict(pairs)
     received_hash = fields.pop("hash", "")
     if not received_hash:
         raise ValueError("بيانات جلسة Telegram غير مكتملة.")
@@ -144,8 +150,13 @@ def validate_webapp_init_data(init_data):
     expected_hash = hmac.new(secret_key, check_string.encode(), hashlib.sha256).hexdigest()
     if not hmac.compare_digest(expected_hash, received_hash):
         raise ValueError("تعذر التحقق من جلسة Telegram.")
-    user = json.loads(fields.get("user", "{}"))
-    user_id = int(user.get("id", 0))
+    try:
+        user = json.loads(fields.get("user", "{}"))
+        if not isinstance(user, dict):
+            raise ValueError("بيانات المستخدم غير صالحة.")
+        user_id = int(user.get("id", 0))
+    except (json.JSONDecodeError, TypeError, ValueError) as exc:
+        raise ValueError("بيانات حساب Telegram غير صالحة.") from exc
     if not user_id:
         raise ValueError("تعذر تحديد حساب Telegram.")
     if not bot.ADMIN_CHAT_ID or str(user_id) != bot.ADMIN_CHAT_ID:
@@ -494,6 +505,7 @@ class HealthWebhookApp(WebhookAppClass):
 
     def __init__(self, webhook_path, bot, update_queue, secret_token=None):
         super().__init__(webhook_path, bot, update_queue, secret_token)
+        self.settings["max_body_size"] = 1048576
         self.add_handlers(r".*$", [
             (r"/health/?", HealthHandler),
             (r"/app/?", MiniAppHandler),
