@@ -48,6 +48,11 @@ class MiniAppOwnerAuthenticationTests(unittest.TestCase):
         self.assertTrue(webhook._allow_rate(store, "client-b", 2, 60, now=103, max_keys=1))
         self.assertLessEqual(len(store), 1)
 
+    def test_rate_limiter_resets_after_window(self):
+        store = {}
+        self.assertTrue(webhook._allow_rate(store, "client", 1, 60, now=100))
+        self.assertTrue(webhook._allow_rate(store, "client", 1, 60, now=161))
+
     def test_missing_owner_id_fails_closed(self):
         data = make_init_data(12345, "test-token")
         with patch.object(webhook, "TOKEN", "test-token"), patch.object(bot, "ADMIN_CHAT_ID", ""):
