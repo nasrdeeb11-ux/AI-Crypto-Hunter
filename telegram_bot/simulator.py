@@ -1,14 +1,25 @@
 """Paper-trading engine using live Binance Spot prices; balances and orders remain virtual."""
 import math
 import sqlite3
+from threading import RLock
+from functools import wraps
 from datetime import datetime, timezone
 
 from crypto_scanner import get_spot_price
 
 
+def _db_serialized(method):
+    @wraps(method)
+    def wrapper(self, *args, **kwargs):
+        with self._db_lock:
+            return method(self, *args, **kwargs)
+    return wrapper
+
+
 class PaperEngine:
     def __init__(self, path="paper_trading.db"):
-        self.db = sqlite3.connect(path, check_same_thread=False)
+        self._db_lock = RLock()
+        self.db = sqlite3.connect(path, check_same_thread=False, timeout=30)
         self.db.row_factory = sqlite3.Row
         self.db.executescript("""
         CREATE TABLE IF NOT EXISTS accounts(
@@ -71,6 +82,7 @@ class PaperEngine:
         """)
         self.db.commit()
 
+    @_db_serialized
     def _account(self, chat_id):
         self.db.execute("INSERT OR IGNORE INTO accounts(chat_id) VALUES(?)", (chat_id,))
         self.db.commit()
@@ -81,6 +93,7 @@ class PaperEngine:
             raise ValueError("نوع الصفقة المدعوم هو BUY فقط في تداول Spot.")
         return get_spot_price(str(market_id).strip().upper())
 
+    @_db_serialized
     def buy(self, chat_id, market_id, outcome, amount, now=None, enforce_risk=True, stop_loss=None, max_risk_pct=None):
         symbol = str(market_id).strip().upper()
         outcome = str(outcome).strip().upper()
@@ -126,14 +139,17 @@ class PaperEngine:
                 f"الكمية: {quantity:.10g} {symbol[:-4]}\n"
                 f"القيمة: {amount:.2f} USDT افتراضية")
 
+    @_db_serialized
     def _open_positions(self, chat_id):
         return self.db.execute(
             "SELECT * FROM positions WHERE chat_id=? AND status='OPEN'", (chat_id,)
         ).fetchall()
 
+    @_db_serialized
     def portfolio_balance(self, chat_id):
         return float(self._account(chat_id)["balance"])
 
+    @_db_serialized
     def reserved_wallet_balance(self, chat_id):
         self.db.execute("INSERT OR IGNORE INTO reserved_wallets(chat_id) VALUES(?)", (chat_id,))
         self.db.commit()
@@ -142,6 +158,7 @@ class PaperEngine:
         ).fetchone()
         return float(row["balance"])
 
+    @_db_serialized
     def withdraw_to_reserved_wallet(self, chat_id, amount):
         """Transfer available paper cash to a separate ledger without pausing trading."""
         amount = float(amount)
@@ -170,6 +187,7 @@ class PaperEngine:
             "withdrawn": amount,
         }
 
+    @_db_serialized
     def portfolio(self, chat_id, now=None):
         account = self._account(chat_id)
         wallet_balance = self.reserved_wallet_balance(chat_id)
@@ -182,6 +200,7 @@ class PaperEngine:
                 f"الإجمالي: {account['balance']+value:.2f} USDT\n"
                 f"حد الصفقة: {account['risk_pct']:.1f}%\nالحالة: {'متوقفة' if account['paused'] else 'نشطة'}")
 
+    @_db_serialized
     def trades(self, chat_id, now=None):
         rows = self.db.execute(
             "SELECT * FROM positions WHERE chat_id=? AND status='OPEN' ORDER BY id DESC LIMIT 20",
@@ -201,6 +220,7 @@ class PaperEngine:
             )
         return "\n\n".join(lines)
 
+    @_db_serialized
     def sell(self, chat_id, position_id, now=None, require_net_profit=False):
         row = self.db.execute(
             "SELECT * FROM positions WHERE id=? AND chat_id=? AND status='OPEN'",
@@ -247,6 +267,7 @@ class PaperEngine:
                 f"العائد بعد تقدير الرسوم والانزلاق: {net_proceeds:.2f} USDT\n"
                 f"الربح/الخسارة الصافي التقديري: {pnl:+.4f} USDT افتراضية{split_note}")
 
+    @_db_serialized
     def performance(self, chat_id, now=None):
         account = self._account(chat_id)
         closed = self.db.execute(
@@ -262,6 +283,7 @@ class PaperEngine:
                 f"الربح/الخسارة غير المحققة: {unrealized:+.2f} USDT\n"
                 f"إجمالي الربح/الخسارة: {closed['pnl'] + unrealized:+.2f} USDT")
 
+    @_db_serialized
     def dashboard_snapshot(self, chat_id, now=None):
         """Structured paper-only dashboard values for the Telegram Mini App."""
         account = self._account(chat_id)
@@ -318,6 +340,7 @@ class PaperEngine:
             "paused": bool(account["paused"]), "auto_trade_amount": round(float(account["auto_trade_amount"]), 8), "positions": positions
         }
 
+    @_db_serialized
     def withdraw_profit_percent(self, chat_id, percent):
         """Move a percentage of unwithdrawn net realized paper profit to reserve."""
         percent = float(percent)
@@ -363,6 +386,7 @@ class PaperEngine:
                 "trading_balance": self.portfolio_balance(chat_id),
                 "wallet_balance": self.reserved_wallet_balance(chat_id)}
 
+    @_db_serialized
     def set_risk(self, chat_id, pct):
         if not 0.1 <= pct <= 10:
             raise ValueError("اختر نسبة بين 0.1% و10%.")
@@ -371,6 +395,7 @@ class PaperEngine:
         self.db.commit()
         return f"تم ضبط الحد الأقصى للصفقة الافتراضية على {pct:.1f}%."
 
+    @_db_serialized
     def set_auto_trade_amount(self, chat_id, amount):
         """Set the user-chosen stake for each newly opened automatic paper trade."""
         amount = float(amount)
@@ -384,11 +409,13 @@ class PaperEngine:
         self.db.commit()
         return amount
 
+    @_db_serialized
     def set_auto_enabled(self, chat_id, enabled):
         self._account(chat_id)
         self.db.execute("UPDATE accounts SET auto_enabled=? WHERE chat_id=?", (int(bool(enabled)), chat_id))
         self.db.commit()
 
+    @_db_serialized
     def has_open_auto_positions(self, chat_id):
         row = self.db.execute(
             "SELECT 1 FROM positions WHERE chat_id=? AND status='OPEN' AND is_auto=1 LIMIT 1",
@@ -396,6 +423,7 @@ class PaperEngine:
         ).fetchone()
         return row is not None
 
+    @_db_serialized
     def enabled_auto_accounts(self):
         return [int(row["chat_id"]) for row in self.db.execute(
             "SELECT DISTINCT a.chat_id FROM accounts a LEFT JOIN positions p "
@@ -403,6 +431,7 @@ class PaperEngine:
             "WHERE a.auto_enabled=1 OR p.id IS NOT NULL"
         ).fetchall()]
 
+    @_db_serialized
     def auto_cycle(self, chat_id):
         """One paper-only scan/manage cycle. Existing positions stay protected while paused."""
         from crypto_scanner import scan_market, get_spot_price
@@ -572,11 +601,13 @@ class PaperEngine:
             events.append(f"تعذر تحليل {len(errors)} زوجاً في هذه الدورة؛ لم تُفتح صفقات جديدة.")
         return events
 
+    @_db_serialized
     def set_paused(self, chat_id, paused):
         self._account(chat_id)
         self.db.execute("UPDATE accounts SET paused=? WHERE chat_id=?", (int(paused), chat_id))
         self.db.commit()
 
+    @_db_serialized
     def reset(self, chat_id):
         self.db.execute("DELETE FROM positions WHERE chat_id=?", (chat_id,))
         self.db.execute(
