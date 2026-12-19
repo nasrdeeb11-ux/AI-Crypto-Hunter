@@ -35,6 +35,57 @@ TRADINGVIEW_ALERTS = deque(maxlen=50)
 TRADINGVIEW_ALERT_IDS = set()
 TRADINGVIEW_ALERT_RATE = {}
 TRADINGVIEW_ALLOWED_SYMBOLS = {"BTCUSDT", "ETHUSDT", "BNBUSDT", "SOLUSDT"}
+LIQUIDITY_COLLECTOR_TASK = None
+
+
+async def liquidity_collector_loop():
+    """Sample the five most liquid Spot pairs while the free web service is awake."""
+    from crypto_scanner import discover_symbols, capture_liquidity_heatmap
+    from liquidity_history import initialize_database, save_observation, evaluate_pending
+
+    try:
+        await asyncio.to_thread(initialize_database)
+        log.info("Liquidity history database initialized; collector active.")
+    except Exception:
+        log.exception("Liquidity history database unavailable; collector stopped.")
+        return
+
+    while True:
+        try:
+            universe = await asyncio.to_thread(discover_symbols, 5)
+            symbols = [symbol for symbol, _ in universe]
+            captures = await asyncio.gather(
+                *(capture_liquidity_heatmap(symbol, duration=6.0, frame_interval=0.5, levels=24)
+                  for symbol in symbols),
+                return_exceptions=True,
+            )
+            saved = 0
+            for result in captures:
+                if isinstance(result, Exception):
+                    log.warning("Liquidity capture failed: %s", str(result)[:180])
+                    continue
+                try:
+                    await asyncio.to_thread(save_observation, result)
+                    saved += 1
+                except Exception:
+                    log.exception("Could not persist liquidity observation for %s", result.get("symbol"))
+            evaluated = await asyncio.to_thread(evaluate_pending)
+            log.info("Liquidity history cycle: saved=%s evaluated=%s symbols=%s",
+                     saved, evaluated, len(symbols))
+        except asyncio.CancelledError:
+            raise
+        except Exception:
+            log.exception("Liquidity history cycle failed.")
+        await asyncio.sleep(60)
+
+
+def ensure_liquidity_collector():
+    global LIQUIDITY_COLLECTOR_TASK
+    if not os.getenv("DATABASE_URL", "").strip():
+        return False
+    if LIQUIDITY_COLLECTOR_TASK is None or LIQUIDITY_COLLECTOR_TASK.done():
+        LIQUIDITY_COLLECTOR_TASK = asyncio.create_task(liquidity_collector_loop())
+    return True
 
 
 class HealthHandler(tornado.web.RequestHandler):
@@ -157,6 +208,7 @@ class DashboardAPIHandler(tornado.web.RequestHandler):
             init_data = payload.get("init_data", "")
             log.warning("Mini App auth diagnostics: init_data_present=%s init_data_length=%s bot_token_present=%s", bool(init_data), len(init_data) if isinstance(init_data, str) else -1, bool(TOKEN))
             chat_id = validate_webapp_init_data(init_data)
+            ensure_liquidity_collector()
             action = payload.get("action", "refresh")
             if action == "pause":
                 bot.engine.set_paused(chat_id, True)
@@ -209,6 +261,27 @@ class DashboardAPIHandler(tornado.web.RequestHandler):
                 if symbol not in allowed:
                     raise ValueError("اختر زوجاً من قائمة العملات المدعومة.")
                 data = await capture_liquidity_heatmap(symbol)
+                from liquidity_history import database_configured, initialize_database, save_observation, history_report
+                if database_configured():
+                    try:
+                        await asyncio.to_thread(initialize_database)
+                        await asyncio.to_thread(save_observation, data)
+                        data["history"] = await asyncio.to_thread(history_report, symbol)
+                        data["history_saved"] = True
+                    except Exception as exc:
+                        log.exception("Could not save requested liquidity heatmap.")
+                        data["history_saved"] = False
+                        data["history_error"] = str(exc)[:180]
+                else:
+                    data["history_saved"] = False
+                    data["history"] = {"database_configured": False, "samples": 0, "horizons": {}}
+            elif action == "liquidity_history":
+                from liquidity_history import database_configured, initialize_database, history_report
+                if database_configured():
+                    await asyncio.to_thread(initialize_database)
+                    data = await asyncio.to_thread(history_report, payload.get("symbol"))
+                else:
+                    data = {"database_configured": False, "samples": 0, "horizons": {}}
             elif action == "tradingview_alerts":
                 data = {
                     "configured": bool(TRADINGVIEW_WEBHOOK_SECRET),

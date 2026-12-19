@@ -85,6 +85,7 @@
 <div class="heat-legend"><span>🟢 طلبات شراء</span><span>🔴 طلبات بيع</span><span>الأشد سطوعاً = سيولة أكبر</span></div>
 <div id="heatmapGrid" class="heatmap-grid"><div class="heat-empty">اضغط تحديث الخريطة لجمع تدفق دفتر الأوامر لمدة 6 ثوانٍ.</div></div>
 <div class="heat-foot" id="heatSummary">النطاق ±0.5% حول السعر المتوسط · المصدر Binance Spot WebSocket</div>
+<div class="heat-foot" id="heatHistoryStatus">السجل التاريخي: بانتظار ربط قاعدة البيانات الدائمة.</div>
 <div class="heat-zones" id="heatZones"></div>
 <button class="action" id="heatRefresh" style="width:100%;margin-top:10px">⟳ تحديث خريطة السيولة</button>
 <div class="note">الخريطة تعرض عمق الأوامر المعلنة خلال نافذة الالتقاط، وليست أوامر منفذة. قد تتغير الجدران أو تُلغى، ولا تكشف وحدها الأوامر الوهمية ولا تضمن اتجاه السعر.</div>
@@ -208,7 +209,16 @@ function renderHeatmap(data){
  });
  $("heatSymbolLabel").textContent=data.symbol;
  $("heatSummary").textContent="السعر المتوسط: "+Number(data.mid).toPrecision(8)+" USDT · نطاق ±0.5% · "+frames.length+" عينة خلال "+data.duration_seconds+" ثوانٍ";
- $("heatZones").textContent=(data.strongest_zones||[]).map((z,i)=>(i+1)+") "+(z.side==="BID"?"دعم شراء":"عرض بيع")+" عند "+Number(z.price).toPrecision(7)+" · "+Number(z.notional).toLocaleString("en-US",{maximumFractionDigits:0})+" USDT").join("  |  ");
+ $("heatZones").textContent=(data.strongest_zones||[]).map((z,i)=>(i+1)+") "+(z.side==="BID"?"دعم شراء":"عرض بيع")+" عند "+Number(z.price).toPrecision(7)+" · "+Number(z.notional).toLocaleString("en-US",{maximumFractionDigits:0})+" USDT · ثبات "+Math.round(Number(z.persistence||0)*100)+"%").join("  |  ");
+ const history=data.history||{};
+ if(!history.database_configured){
+  $("heatHistoryStatus").textContent="السجل التاريخي غير مفعّل: أضف DATABASE_URL لقاعدة Neon المجانية.";
+ }else{
+  const horizons=history.horizons||{};
+  const h5=horizons["5"]||{},h15=horizons["15"]||{},h30=horizons["30"]||{};
+  const accuracy=v=>v.reaction_accuracy_pct===null||v.reaction_accuracy_pct===undefined?"قيد التجميع":v.reaction_accuracy_pct+"%";
+  $("heatHistoryStatus").textContent="سجل "+(history.samples||0)+" عينة · دقة رد الفعل بعد اللمس: 5د "+accuracy(h5)+" / 15د "+accuracy(h15)+" / 30د "+accuracy(h30)+" · الحالات الحاسمة: "+(h30.decisive_cases||0);
+ }
 }
 async function loadHeatmap(){
  if(heatLoading)return;heatLoading=true;$("heatRefresh").disabled=true;$("heatStatus").textContent="● يجمع تدفق السيولة...";

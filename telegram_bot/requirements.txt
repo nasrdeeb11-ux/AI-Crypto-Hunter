@@ -1,3 +1,4 @@
 python-telegram-bot[job-queue,webhooks]>=21.6,<23
 python-dotenv>=1.0,<2
 websockets>=12,<16
+psycopg[binary]>=3.2,<4

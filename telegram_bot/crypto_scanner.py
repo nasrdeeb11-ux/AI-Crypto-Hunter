@@ -427,15 +427,22 @@ async def capture_liquidity_heatmap(symbol, duration=6.0, frame_interval=0.5, le
     rows = []
     for idx in reversed(range(levels)):
         price = low + (idx + 0.5) * step
+        values = [frame["buckets"][idx] for frame in frames]
+        zone_lower = low + idx * step
+        zone_upper = zone_lower + step
         rows.append({
             "price": price,
+            "lower": zone_lower,
+            "upper": zone_upper,
             "side": "BID" if price < reference_mid else "ASK",
-            "values": [frame["buckets"][idx] for frame in frames],
+            "values": values,
+            "persistence": (sum(1 for value in values if value > 0) / len(values)) if values else 0.0,
         })
     strongest = sorted(
-        ({"price": row["price"], "side": row["side"],
-          "notional": max(row["values"], default=0.0)} for row in rows),
-        key=lambda item: item["notional"], reverse=True
+        ({"price": row["price"], "lower": row["lower"], "upper": row["upper"],
+          "side": row["side"], "notional": max(row["values"], default=0.0),
+          "persistence": row["persistence"]} for row in rows),
+        key=lambda item: (item["persistence"], item["notional"]), reverse=True
     )[:3]
     return {
         "symbol": symbol, "mid": reference_mid, "low": low, "high": high,
