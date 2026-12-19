@@ -1,6 +1,9 @@
 """Paper-trading engine using live Binance Spot prices; balances and orders remain virtual."""
 import math
+import os
 import sqlite3
+import tempfile
+from pathlib import Path
 from threading import RLock
 from functools import wraps
 from datetime import datetime, timezone
@@ -19,8 +22,23 @@ def _db_serialized(method):
 class PaperEngine:
     def __init__(self, path="paper_trading.db"):
         self._db_lock = RLock()
-        self.db = sqlite3.connect(path, check_same_thread=False, timeout=30)
+        self.db_path = str(path)
+        if self.db_path != ":memory:" and not self.db_path.startswith("file:"):
+            Path(self.db_path).expanduser().resolve().parent.mkdir(parents=True, exist_ok=True)
+        self.db = sqlite3.connect(
+            self.db_path, check_same_thread=False, timeout=30,
+            isolation_level="DEFERRED", uri=self.db_path.startswith("file:")
+        )
         self.db.row_factory = sqlite3.Row
+        self.db.execute("PRAGMA foreign_keys=ON")
+        self.db.execute("PRAGMA busy_timeout=30000")
+        self.db.execute("PRAGMA synchronous=FULL")
+        if self.db_path != ":memory:" and "mode=memory" not in self.db_path:
+            self.db.execute("PRAGMA journal_mode=WAL")
+        integrity = self.db.execute("PRAGMA quick_check").fetchone()[0]
+        if integrity != "ok":
+            self.db.close()
+            raise sqlite3.DatabaseError(f"Paper trading database integrity check failed: {integrity}")
         self.db.executescript("""
         CREATE TABLE IF NOT EXISTS accounts(
           chat_id INTEGER PRIMARY KEY, balance REAL NOT NULL DEFAULT 10,
@@ -81,6 +99,46 @@ class PaperEngine:
         )
         """)
         self.db.commit()
+
+    @_db_serialized
+    def backup_database(self, destination):
+        """Create and verify a consistent SQLite snapshot without stopping trading."""
+        target = Path(destination).expanduser()
+        target.parent.mkdir(parents=True, exist_ok=True)
+        fd, temporary = tempfile.mkstemp(prefix=f".{target.name}.", suffix=".tmp", dir=str(target.parent))
+        os.close(fd)
+        try:
+            with sqlite3.connect(temporary, timeout=30) as backup_db:
+                self.db.backup(backup_db, pages=256, sleep=0.05)
+                check = backup_db.execute("PRAGMA integrity_check").fetchone()[0]
+                if check != "ok":
+                    raise sqlite3.DatabaseError(f"Backup integrity check failed: {check}")
+                required = {"accounts", "positions", "reserved_wallets", "profit_withdrawals", "profit_allocations"}
+                found = {row[0] for row in backup_db.execute(
+                    "SELECT name FROM sqlite_master WHERE type='table'"
+                )}
+                if not required.issubset(found):
+                    raise sqlite3.DatabaseError("Backup is missing required paper-ledger tables.")
+                backup_db.commit()
+            os.replace(temporary, target)
+            return {"path": str(target), "bytes": target.stat().st_size, "integrity": "ok"}
+        except Exception:
+            try:
+                os.unlink(temporary)
+            except OSError:
+                pass
+            raise
+
+    @_db_serialized
+    def database_health(self):
+        """Return non-sensitive SQLite health metadata, never account or trade contents."""
+        integrity = self.db.execute("PRAGMA quick_check").fetchone()[0]
+        return {
+            "integrity": integrity,
+            "journal_mode": self.db.execute("PRAGMA journal_mode").fetchone()[0],
+            "foreign_keys": bool(self.db.execute("PRAGMA foreign_keys").fetchone()[0]),
+            "database_path_configured": bool(self.db_path),
+        }
 
     @_db_serialized
     def _account(self, chat_id):
