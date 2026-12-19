@@ -34,7 +34,8 @@ TRADINGVIEW_WEBHOOK_SECRET = os.getenv("TRADINGVIEW_WEBHOOK_SECRET", "").strip()
 TRADINGVIEW_ALERTS = deque(maxlen=50)
 TRADINGVIEW_ALERT_IDS = set()
 TRADINGVIEW_ALERT_RATE = {}
-TRADINGVIEW_ALLOWED_SYMBOLS = frozenset(["BTCUSDT","ETHUSDT","BNBUSDT","SOLUSDT","XRPUSDT","ADAUSDT","DOGEUSDT","TRXUSDT","TONUSDT","DOTUSDT","LINKUSDT","AVAXUSDT","SHIBUSDT","LTCUSDT","BCHUSDT","NEARUSDT","UNIUSDT","APTUSDT","ARBUSDT","OPUSDT","INJUSDT","SUIUSDT","SEIUSDT","ATOMUSDT","ICPUSDT","AAVEUSDT","ETCUSDT","FILUSDT","RENDERUSDT","FETUSDT","TAOUSDT","WIFUSDT","PEPEUSDT","BONKUSDT","FLOKIUSDT","JUPUSDT","PYTHUSDT","GALAUSDT","SANDUSDT","MANAUSDT","AXSUSDT","HBARUSDT","VETUSDT","ALGOUSDT","QNTUSDT","RUNEUSDT","CRVUSDT","DYDXUSDT","ENSUSDT","ARUSDT"])
+# TradingView accepts any syntactically valid Binance Spot USDT pair.
+TRADINGVIEW_SYMBOL_PATTERN = re.compile(r"^[A-Z0-9]{2,24}USDT$")
 LIQUIDITY_COLLECTOR_TASK = None
 
 
@@ -159,8 +160,8 @@ class TradingViewAlertHandler(tornado.web.RequestHandler):
             side = str(payload.get("action", "")).upper().strip()
             if not alert_id or len(alert_id) > 120:
                 raise ValueError("alert_id is required.")
-            if symbol not in TRADINGVIEW_ALLOWED_SYMBOLS:
-                raise ValueError("Unsupported symbol.")
+            if not TRADINGVIEW_SYMBOL_PATTERN.fullmatch(symbol) or len(symbol) <= 4:
+                raise ValueError("Use a Binance Spot USDT pair, e.g. BTCUSDT.")
             if side not in {"BUY", "SELL"}:
                 raise ValueError("action must be BUY or SELL.")
             if alert_id in TRADINGVIEW_ALERT_IDS:
@@ -396,9 +397,9 @@ class DashboardAPIHandler(tornado.web.RequestHandler):
                     "qualified_count": len(qualified),
                     "source_status": {
                         "binance": "متصل — بيانات Spot مباشرة",
-                        "tradingview": (f"متصل — {len(latest_tv)} تنبيه حديث من العملات المدعومة ({len(TRADINGVIEW_ALLOWED_SYMBOLS)} زوجاً)"
+                        "tradingview": (f"متصل — {len(latest_tv)} تنبيه حديث؛ استقبال مفتوح لأزواج Binance Spot USDT"
                                         if latest_tv else
-                                        f"Webhook جاهز لـ{len(TRADINGVIEW_ALLOWED_SYMBOLS)} زوجاً؛ بانتظار تنبيه حديث"),
+                                        "Webhook مفتوح لأزواج Binance Spot USDT؛ بانتظار تنبيه حديث"),
                         "bookmap": ("محرك سيولة متصل عبر Binance — دفتر الأوامر وتدفق الصفقات"
                                     if any(flow.get("available") for flow in flow_rows)
                                     else "تعذر جلب بيانات السيولة حالياً"),
