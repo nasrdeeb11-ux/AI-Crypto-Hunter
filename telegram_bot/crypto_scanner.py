@@ -264,3 +264,74 @@ def get_market_tickers(limit=15):
         })
     rows.sort(key=lambda row: row["quote_volume"], reverse=True)
     return rows[:max(1, int(limit))]
+
+
+def analyze_order_flow(symbol, band_pct=0.005):
+    """Bookmap-inspired read-only liquidity and taker-flow snapshot from public Binance data."""
+    query = urllib.parse.urlencode({"symbol": symbol, "limit": 1000})
+    depth = _get_json("/depth?" + urllib.parse.urlencode({"symbol": symbol, "limit": 1000}))
+    trades = _get_json("/aggTrades?" + query)
+    bids = [(float(p), float(q)) for p, q in depth.get("bids", []) if float(q) > 0]
+    asks = [(float(p), float(q)) for p, q in depth.get("asks", []) if float(q) > 0]
+    if not bids or not asks or not trades:
+        raise ValueError("بيانات دفتر الأوامر أو الصفقات غير كافية")
+
+    best_bid, best_ask = bids[0][0], asks[0][0]
+    mid = (best_bid + best_ask) / 2.0
+    if mid <= 0:
+        raise ValueError("سعر منتصف دفتر الأوامر غير صالح")
+    lower, upper = mid * (1.0 - band_pct), mid * (1.0 + band_pct)
+    bid_band = [(p, q, p * q) for p, q in bids if lower <= p <= mid]
+    ask_band = [(p, q, p * q) for p, q in asks if mid <= p <= upper]
+    bid_notional = sum(item[2] for item in bid_band)
+    ask_notional = sum(item[2] for item in ask_band)
+    total_book = bid_notional + ask_notional
+    if total_book <= 0:
+        raise ValueError("لا توجد سيولة كافية ضمن نطاق التحليل")
+    book_imbalance = (bid_notional - ask_notional) / total_book
+
+    buy_taker = sell_taker = 0.0
+    for trade in trades:
+        notional = float(trade.get("p", 0)) * float(trade.get("q", 0))
+        # Binance m=true means the buyer was maker, so the seller was aggressor.
+        if trade.get("m") is True:
+            sell_taker += notional
+        else:
+            buy_taker += notional
+    total_flow = buy_taker + sell_taker
+    if total_flow <= 0:
+        raise ValueError("لا توجد صفقات حديثة كافية لقياس تدفق الأوامر")
+    taker_delta = (buy_taker - sell_taker) / total_flow
+
+    bid_sizes = sorted(item[2] for item in bid_band)
+    ask_sizes = sorted(item[2] for item in ask_band)
+    bid_median = bid_sizes[len(bid_sizes) // 2] if bid_sizes else 0.0
+    ask_median = ask_sizes[len(ask_sizes) // 2] if ask_sizes else 0.0
+    bid_wall = max(bid_sizes, default=0.0)
+    ask_wall = max(ask_sizes, default=0.0)
+    bid_wall_ratio = bid_wall / bid_median if bid_median else 0.0
+    ask_wall_ratio = ask_wall / ask_median if ask_median else 0.0
+
+    if book_imbalance >= 0.10 and taker_delta >= 0.05:
+        side = "BUY"
+        signal = "سيولة وتدفق شرائي"
+    elif book_imbalance <= -0.10 and taker_delta <= -0.05:
+        side = "SELL"
+        signal = "سيولة وتدفق بيعي"
+    else:
+        side = "MIXED"
+        signal = "توازن أو تعارض في السيولة والتدفق"
+
+    score = round(min(100.0, abs(book_imbalance) * 45.0
+                      + abs(taker_delta) * 45.0
+                      + min(max(bid_wall_ratio, ask_wall_ratio) / 8.0, 1.0) * 10.0), 1)
+    return {
+        "available": True, "side": side, "signal": signal, "score": score,
+        "book_imbalance_pct": round(book_imbalance * 100.0, 1),
+        "taker_delta_pct": round(taker_delta * 100.0, 1),
+        "bid_depth_usdt": round(bid_notional, 2),
+        "ask_depth_usdt": round(ask_notional, 2),
+        "bid_wall_ratio": round(bid_wall_ratio, 2),
+        "ask_wall_ratio": round(ask_wall_ratio, 2),
+        "trades_count": len(trades), "band_pct": round(band_pct * 100.0, 2),
+    }
