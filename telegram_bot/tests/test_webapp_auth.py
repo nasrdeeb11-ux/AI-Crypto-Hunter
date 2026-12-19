@@ -34,6 +34,20 @@ class MiniAppOwnerAuthenticationTests(unittest.TestCase):
         bot.engine.db.close()
         TEST_DB.cleanup()
 
+    def test_duplicate_init_data_fields_are_rejected(self):
+        data = make_init_data(12345, "test-token") + "&auth_date=1"
+        with patch.object(webhook, "TOKEN", "test-token"), patch.object(bot, "ADMIN_CHAT_ID", "12345"):
+            with self.assertRaisesRegex(ValueError, "حقولاً مكررة"):
+                webhook.validate_webapp_init_data(data)
+
+    def test_rate_limiter_enforces_limit_and_bounds_keys(self):
+        store = {}
+        self.assertTrue(webhook._allow_rate(store, "client-a", 2, 60, now=100))
+        self.assertTrue(webhook._allow_rate(store, "client-a", 2, 60, now=101))
+        self.assertFalse(webhook._allow_rate(store, "client-a", 2, 60, now=102))
+        self.assertTrue(webhook._allow_rate(store, "client-b", 2, 60, now=103, max_keys=1))
+        self.assertLessEqual(len(store), 1)
+
     def test_missing_owner_id_fails_closed(self):
         data = make_init_data(12345, "test-token")
         with patch.object(webhook, "TOKEN", "test-token"), patch.object(bot, "ADMIN_CHAT_ID", ""):
