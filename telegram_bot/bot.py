@@ -150,9 +150,9 @@ async def button_router(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
 
 def allowed(update: Update) -> bool:
-    if not ADMIN_CHAT_ID:
-        return True
-    return str(update.effective_chat.id) == ADMIN_CHAT_ID
+    # Fail closed: never expose bot commands when the owner allow-list is missing.
+    chat = update.effective_chat
+    return bool(ADMIN_CHAT_ID) and chat is not None and str(chat.id) == ADMIN_CHAT_ID
 
 
 async def guard(update: Update) -> bool:
@@ -172,6 +172,8 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
 
 async def myid(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    if not await guard(update):
+        return
     chat_id = update.effective_chat.id
     await update.effective_message.reply_text(
         f"معرّف محادثتك Telegram هو: {chat_id}\n"
