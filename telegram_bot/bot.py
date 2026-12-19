@@ -1,6 +1,8 @@
 import asyncio
 import logging
 import os
+import tempfile
+import time
 from telegram import Update, InlineKeyboardButton, InlineKeyboardMarkup, KeyboardButton, ReplyKeyboardMarkup, WebAppInfo
 from telegram.ext import Application, CommandHandler, CallbackQueryHandler, ContextTypes
 from dotenv import load_dotenv
@@ -509,6 +511,52 @@ async def withdraw(update: Update, context: ContextTypes.DEFAULT_TYPE):
         await update.effective_message.reply_text(f"تعذر التحويل: {exc}")
 
 
+_PAPER_BACKUP_LAST_REQUEST = {}
+
+async def paperbackup(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    """Send an integrity-checked SQLite online backup only to the authorized owner."""
+    if not await guard(update):
+        return
+    chat_id = update.effective_chat.id
+    now = time.monotonic()
+    previous = _PAPER_BACKUP_LAST_REQUEST.get(chat_id, 0)
+    if now - previous < 3600:
+        await update.effective_message.reply_text("يمكن إنشاء نسخة احتياطية واحدة كل ساعة.")
+        return
+    _PAPER_BACKUP_LAST_REQUEST[chat_id] = now
+    fd, path = tempfile.mkstemp(prefix="paper-ledger-", suffix=".sqlite3")
+    os.close(fd)
+    try:
+        result = await asyncio.to_thread(engine.backup_database, path)
+        if result.get("integrity") != "ok" or result.get("bytes", 0) <= 0:
+            raise RuntimeError("Backup verification failed.")
+        if result["bytes"] > 20 * 1024 * 1024:
+            raise RuntimeError("Backup exceeds the safe Telegram transfer limit.")
+        with open(path, "rb") as snapshot:
+            await update.effective_message.reply_document(
+                document=snapshot,
+                filename="ai_crypto_hunter_paper_backup.sqlite3",
+                caption=(
+                    "نسخة احتياطية موثقة لدفتر التداول التجريبي. "
+                    "احتفظ بها في مكان خاص وآمن؛ لا ترسلها لأي شخص. "
+                    "لم يتم تغيير الرصيد أو الصفقات."
+                ),
+                read_timeout=60,
+                write_timeout=60,
+                connect_timeout=30,
+            )
+    except Exception:
+        log.exception("Owner paper-ledger backup export failed.")
+        await update.effective_message.reply_text(
+            "تعذر إنشاء أو إرسال النسخة الاحتياطية الآن. لم يتم تعديل دفتر التداول."
+        )
+    finally:
+        try:
+            os.unlink(path)
+        except OSError:
+            pass
+
+
 async def trades(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if not await guard(update):
         return
@@ -578,7 +626,7 @@ def main():
         ("autostart", autostart), ("autostop", autostop), ("markets", markets), ("orderflow", orderflow),
         ("signals", signals), ("paperbuy", paperbuy), ("portfolio", portfolio),
         ("trades", trades), ("sell", sell), ("performance", performance), ("withdraw", withdraw),
-        ("risk", risk), ("stop", stop), ("resume", resume), ("resetdemo", resetdemo)
+        ("risk", risk), ("stop", stop), ("resume", resume), ("resetdemo", resetdemo), ("paperbackup", paperbackup)
     ]:
         app.add_handler(CommandHandler(command, handler))
     log.info("AI Crypto Hunter V2 paper-only Telegram bot starting")
