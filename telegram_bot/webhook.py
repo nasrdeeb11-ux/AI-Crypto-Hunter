@@ -208,7 +208,7 @@ class DashboardAPIHandler(tornado.web.RequestHandler):
                     "alerts": list(TRADINGVIEW_ALERTS)[:20],
                 }
             elif action == "radar_scan":
-                from crypto_scanner import scan_market
+                from crypto_scanner import scan_market, analyze_order_flow
                 results, errors = await asyncio.to_thread(scan_market)
                 now = time.time()
                 # Only recent, authenticated TradingView webhook alerts count as a second source.
@@ -233,34 +233,56 @@ class DashboardAPIHandler(tornado.web.RequestHandler):
                 qualified = []
                 top = sorted(results, key=lambda row: (float(row.get("score", 0)),
                             float(row.get("quote_volume", 0))), reverse=True)[:5]
+                async def read_liquidity(row):
+                    try:
+                        return await asyncio.to_thread(analyze_order_flow, row["symbol"])
+                    except Exception as exc:
+                        return {"available": False, "side": "UNKNOWN", "error": str(exc)[:180]}
+
+                flow_rows = await asyncio.gather(*(read_liquidity(row) for row in top))
+                flow_by_symbol = {row["symbol"]: flow for row, flow in zip(top, flow_rows)}
                 recommendations = []
                 for row in top:
                     tv = latest_tv.get(row["symbol"])
+                    flow = flow_by_symbol.get(row["symbol"], {"available": False, "side": "UNKNOWN"})
                     bn_side = ("BUY" if row.get("signal") == "شراء محتمل"
                                else "SELL" if row.get("signal") == "اتجاه هابط" else "WAIT")
                     tv_side = tv.get("action") if tv else None
-                    if tv_side and bn_side == tv_side == "BUY":
+                    flow_side = flow.get("side") if flow.get("available") else None
+                    if tv_side and bn_side == tv_side == flow_side == "BUY":
                         agreement = 100
-                        recommendation = "شراء محتمل — Binance وTradingView متفقان"
-                        reason = "تأكيد من مصدرين؛ يلزم فحص منطقة الدخول ووقف الخسارة."
-                    elif tv_side and bn_side == tv_side == "SELL":
+                        recommendation = "تأكيد ثلاثي للشراء — Binance وTradingView والسيولة"
+                        reason = "المصادر الثلاثة متوافقة؛ تبقى إدارة المخاطر وملاءمة نقطة الدخول ضرورية."
+                    elif tv_side and bn_side == tv_side == flow_side == "SELL":
                         agreement = 100
-                        recommendation = "ضغط هابط متوافق — تجنب الشراء"
-                        reason = "المصدران يشيران للهبوط؛ Spot فقط ولا توجد توصية بيع على المكشوف."
+                        recommendation = "تأكيد ثلاثي للضغط الهابط — تجنب الشراء"
+                        reason = "المصادر الثلاثة تشير للضغط البيعي؛ Spot فقط ولا توجد توصية بيع على المكشوف."
+                    elif flow_side in {"BUY", "SELL"} and ((bn_side in {"BUY", "SELL"} and bn_side != flow_side) or (tv_side in {"BUY", "SELL"} and tv_side != flow_side)):
+                        agreement = 0
+                        recommendation = "تعارض في تدفق السيولة — انتظار"
+                        reason = "محرك دفتر الأوامر وتدفق الصفقات لا يؤكد اتجاه المصادر الأخرى."
+                    elif tv_side and bn_side == tv_side and flow.get("available"):
+                        agreement = 67
+                        recommendation = "توافق Binance وTradingView؛ السيولة غير حاسمة — انتظار"
+                        reason = "إشارتان متوافقتان لكن بيانات السيولة لا تقدم تأكيداً واضحاً."
+                    elif flow_side and bn_side == flow_side and not tv_side:
+                        agreement = 67
+                        recommendation = "توافق Binance والسيولة؛ انتظار TradingView"
+                        reason = "دفتر الأوامر وتدفق الصفقات يؤيدان اتجاه Binance، لكن لا يوجد تنبيه TradingView حديث."
                     elif tv_side and bn_side in {"BUY", "SELL"} and tv_side != bn_side:
                         agreement = 0
-                        recommendation = "تعارض بين المصدرين — انتظار"
+                        recommendation = "تعارض بين Binance وTradingView — انتظار"
                         reason = "إشارة TradingView تخالف تحليل Binance."
                     elif tv_side:
                         agreement = 50
                         recommendation = "توافق جزئي — انتظار"
-                        reason = "أحد المصدرين لا يعطي اتجاهاً مطابقاً."
+                        reason = "أحد المصادر لا يعطي اتجاهاً مطابقاً."
                     else:
                         agreement = None
-                        recommendation = "بيانات مصدر واحد — انتظار تأكيد TradingView"
-                        reason = "تحليل Binance متاح، لكن لا توجد إشارة TradingView حديثة لهذا الزوج."
+                        recommendation = "بيانات غير مكتملة — انتظار تأكيد المصادر"
+                        reason = "يلزم تنبيه TradingView وبيانات سيولة حديثة لتأكيد الاتجاه."
                     is_qualified = bool(
-                        bn_side == "BUY" and tv_side == "BUY"
+                        bn_side == "BUY" and tv_side == "BUY" and flow_side == "BUY"
                         and float(row.get("score", 0)) >= 75
                         and float(row.get("quote_volume", 0)) >= 5_000_000
                         and row.get("stop_loss") is not None
@@ -272,8 +294,12 @@ class DashboardAPIHandler(tornado.web.RequestHandler):
                         "symbol": row["symbol"], "price": row["price"],
                         "signal": row["signal"], "score": row["score"],
                         "rsi": row["rsi"], "volume_ratio": row["volume_ratio"],
-                        "agreement": agreement, "sources": "Binance + TradingView" if tv else "Binance فقط",
-                        "tv_action": tv_side, "recommendation": recommendation,
+                        "agreement": agreement,
+                        "sources": ("Binance + TradingView + Liquidity" if tv and flow.get("available")
+                                   else "Binance + Liquidity" if flow.get("available")
+                                   else "Binance + TradingView" if tv else "Binance فقط"),
+                        "tv_action": tv_side, "liquidity": flow,
+                        "recommendation": recommendation,
                         "reason": reason, "qualified": is_qualified,
                     })
                 data = {
@@ -283,11 +309,13 @@ class DashboardAPIHandler(tornado.web.RequestHandler):
                         "binance": "متصل — بيانات Spot مباشرة",
                         "tradingview": ("متصل — توجد تنبيهات حديثة" if latest_tv else
                                         "بانتظار تنبيه حديث؛ تحقق من إعداد Webhook"),
-                        "bookmap": "غير مدمج بعد — المرحلة التالية",
+                        "bookmap": ("محرك سيولة متصل عبر Binance — دفتر الأوامر وتدفق الصفقات"
+                                    if any(flow.get("available") for flow in flow_rows)
+                                    else "تعذر جلب بيانات السيولة حالياً"),
                     },
                     "message": (f"تم تحليل {len(results)} زوجاً؛ تعذر تحليل {len(errors)} زوجاً. "
-                                "التوصية لا تصدر كشراء إلا عند توافق Binance وTradingView؛ "
-                                "Bookmap لم يُربط بعد. الرادار لا ينفذ أوامر."),
+                                "تأكيد الشراء يتطلب توافق Binance وTradingView ومحرك السيولة؛ "
+                                "هذا محرك تحليل شبيه بـBookmap وليس اتصالاً ببرنامج Bookmap الأصلي. الرادار لا ينفذ أوامر."),
                     "top": recommendations,
                 }
             elif action == "refresh":
