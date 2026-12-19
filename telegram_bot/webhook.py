@@ -565,7 +565,7 @@ def main():
         ("signals", bot.signals), ("paperbuy", bot.paperbuy), ("portfolio", bot.portfolio),
         ("trades", bot.trades), ("sell", bot.sell), ("performance", bot.performance),
         ("risk", bot.risk), ("stop", bot.stop), ("resume", bot.resume),
-        ("resetdemo", bot.resetdemo),
+        ("resetdemo", bot.resetdemo), ("paperbackup", bot.paperbackup),
     ]
     for command, handler in handlers:
         app.add_handler(CommandHandler(command, handler))
