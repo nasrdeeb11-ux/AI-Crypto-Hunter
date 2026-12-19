@@ -337,93 +337,73 @@ def analyze_order_flow(symbol, band_pct=0.005):
     }
 
 
-async def capture_liquidity_heatmap(symbol, duration=6.0, frame_interval=0.5, levels=24):
-    """Capture a short, sequence-synchronised Binance diff-depth stream for a real-time liquidity heatmap."""
+async def capture_liquidity_heatmap(symbol, duration=6.0, frame_interval=1.0, levels=24):
+    """Build a sampled liquidity heatmap from repeated public Binance REST depth snapshots.
+
+    REST polling is used instead of WebSocket because some hosting regions block
+    Binance stream connections (HTTP 451). Snapshots are observations, not a
+    sequence-perfect reconstruction of every intervening order-book update.
+    """
     import asyncio
     import time
-    import websockets
 
     symbol = str(symbol).upper().strip()
     if not symbol.endswith("USDT") or not symbol[:-4].isalnum():
         raise ValueError("زوج Binance Spot غير صالح.")
-    snapshot = await asyncio.to_thread(
-        _get_json, "/depth?" + urllib.parse.urlencode({"symbol": symbol, "limit": 1000})
-    )
-    last_update_id = int(snapshot.get("lastUpdateId", 0))
-    bids = {float(p): float(q) for p, q in snapshot.get("bids", []) if float(q) > 0}
-    asks = {float(p): float(q) for p, q in snapshot.get("asks", []) if float(q) > 0}
-    if not bids or not asks or not last_update_id:
-        raise ValueError("تعذر مزامنة لقطة دفتر الأوامر الأولية.")
+    levels = max(8, min(int(levels), 48))
+    duration = max(3.0, min(float(duration), 12.0))
+    frame_interval = max(1.0, float(frame_interval))
 
-    uri = f"wss://stream.binance.com:9443/ws/{symbol.lower()}@depth@100ms"
     frames = []
     started = time.monotonic()
     next_frame = started
-    synced = False
-    async with websockets.connect(uri, ping_interval=20, close_timeout=2, max_size=2**20) as ws:
-        while time.monotonic() - started < duration:
-            remaining = duration - (time.monotonic() - started)
-            try:
-                raw = await asyncio.wait_for(ws.recv(), timeout=max(0.5, min(2.0, remaining)))
-            except asyncio.TimeoutError:
-                continue
-            event = json.loads(raw)
-            first_id, final_id = int(event.get("U", 0)), int(event.get("u", 0))
-            if final_id <= last_update_id:
-                continue
-            if not synced:
-                if not (first_id <= last_update_id + 1 <= final_id):
-                    if first_id > last_update_id + 1:
-                        raise RuntimeError("انقطع تسلسل تحديثات دفتر الأوامر؛ أعد المحاولة.")
-                    continue
-                synced = True
-            elif first_id > last_update_id + 1:
-                raise RuntimeError("فجوة في تحديثات السيولة؛ أعد المحاولة.")
-            for price, qty in event.get("b", []):
-                p, q = float(price), float(qty)
-                if q == 0:
-                    bids.pop(p, None)
-                else:
-                    bids[p] = q
-            for price, qty in event.get("a", []):
-                p, q = float(price), float(qty)
-                if q == 0:
-                    asks.pop(p, None)
-                else:
-                    asks[p] = q
-            last_update_id = final_id
-            now = time.monotonic()
-            if now >= next_frame:
-                best_bid = max(bids) if bids else 0.0
-                best_ask = min(asks) if asks else 0.0
-                if best_bid > 0 and best_ask > best_bid:
-                    mid = (best_bid + best_ask) / 2.0
-                    band = mid * 0.005
-                    low, high = mid - band, mid + band
-                    step = (high - low) / levels
-                    buckets = [0.0] * levels
-                    for p, q in bids.items():
-                        if low <= p < mid:
-                            idx = min(levels - 1, max(0, int((p - low) / step)))
-                            buckets[idx] += p * q
-                    for p, q in asks.items():
-                        if mid <= p <= high:
-                            idx = min(levels - 1, max(0, int((p - low) / step)))
-                            buckets[idx] += p * q
-                    frames.append({
-                        "time": round(now - started, 2),
-                        "mid": mid,
-                        "buckets": [round(v, 2) for v in buckets],
-                    })
-                    next_frame = now + frame_interval
+    last_error = None
+    while time.monotonic() - started < duration:
+        now = time.monotonic()
+        if now < next_frame:
+            await asyncio.sleep(next_frame - now)
+        try:
+            snapshot = await asyncio.to_thread(
+                _get_json, "/depth?" + urllib.parse.urlencode({"symbol": symbol, "limit": 100})
+            )
+            bids = [(float(p), float(q)) for p, q in snapshot.get("bids", []) if float(q) > 0]
+            asks = [(float(p), float(q)) for p, q in snapshot.get("asks", []) if float(q) > 0]
+            if not bids or not asks or bids[0][0] <= 0 or asks[0][0] <= bids[0][0]:
+                raise ValueError("لقطة دفتر الأوامر غير صالحة.")
+            mid = (bids[0][0] + asks[0][0]) / 2.0
+            band = mid * 0.005
+            low, high = mid - band, mid + band
+            step = (high - low) / levels
+            buckets = [0.0] * levels
+            for price, qty in bids:
+                if low <= price < mid:
+                    idx = min(levels - 1, max(0, int((price - low) / step)))
+                    buckets[idx] += price * qty
+            for price, qty in asks:
+                if mid <= price <= high:
+                    idx = min(levels - 1, max(0, int((price - low) / step)))
+                    buckets[idx] += price * qty
+            frames.append({
+                "time": round(time.monotonic() - started, 2),
+                "mid": mid,
+                "buckets": [round(value, 2) for value in buckets],
+            })
+            last_error = None
+        except Exception as exc:
+            last_error = exc
+        next_frame += frame_interval
+        if next_frame <= time.monotonic():
+            next_frame = time.monotonic() + frame_interval
 
-    if not synced or len(frames) < 3:
-        raise RuntimeError("لم تصل تحديثات كافية لبناء خريطة السيولة.")
+    if len(frames) < 2:
+        detail = f": {last_error}" if last_error else ""
+        raise RuntimeError("لم تصل لقطات REST كافية لبناء خريطة السيولة" + detail)
+
     reference_mid = frames[-1]["mid"]
     band = reference_mid * 0.005
     low, high = reference_mid - band, reference_mid + band
     step = (high - low) / levels
-    max_value = max((v for frame in frames for v in frame["buckets"]), default=0.0)
+    max_value = max((value for frame in frames for value in frame["buckets"]), default=0.0)
     rows = []
     for idx in reversed(range(levels)):
         price = low + (idx + 0.5) * step
@@ -436,7 +416,7 @@ async def capture_liquidity_heatmap(symbol, duration=6.0, frame_interval=0.5, le
             "upper": zone_upper,
             "side": "BID" if price < reference_mid else "ASK",
             "values": values,
-            "persistence": (sum(1 for value in values if value > 0) / len(values)) if values else 0.0,
+            "persistence": sum(1 for value in values if value > 0) / len(values),
         })
     strongest = sorted(
         ({"price": row["price"], "lower": row["lower"], "upper": row["upper"],
@@ -449,5 +429,5 @@ async def capture_liquidity_heatmap(symbol, duration=6.0, frame_interval=0.5, le
         "frames": [frame["time"] for frame in frames],
         "rows": rows, "max_notional": max_value, "strongest_zones": strongest,
         "duration_seconds": round(time.monotonic() - started, 1),
-        "source": "Binance Spot diff-depth WebSocket",
+        "source": "Binance Spot REST depth snapshots (sampled)",
     }
