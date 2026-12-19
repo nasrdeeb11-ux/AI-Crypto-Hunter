@@ -79,7 +79,16 @@
  </div><div class="home-note">واجهة تحكم مرئية بألوان وأيقونات خاصة · التداول تجريبي فقط</div>
 </section>
 <div id="dashboard-screen"><main class="app">
-<header class="hero"><div class="top"><div class="bot"><span class="robot-mark"><svg viewBox="0 0 120 120" role="img" aria-label="روبوت AI Crypto Hunter"><use href="#crypto-hunter-robot"/></svg></span></div><div class="brand"><h1>AI Crypto Hunter</h1><p>Smart Trading Bot · التداول الآلي</p></div><div class="status" id="status">● نشط</div></div><div class="market"><div id="chart" aria-label="مخطط شموع Binance Spot"></div><div class="chart-tools"><select id="chartSymbol" aria-label="اختيار العملة"><option>BTCUSDT</option><option>ETHUSDT</option><option>BNBUSDT</option><option>SOLUSDT</option><option>XRPUSDT</option><option>ADAUSDT</option><option>DOGEUSDT</option><option>TRXUSDT</option><option>TONUSDT</option><option>DOTUSDT</option><option>LINKUSDT</option><option>AVAXUSDT</option><option>SHIBUSDT</option><option>LTCUSDT</option><option>BCHUSDT</option><option>NEARUSDT</option><option>UNIUSDT</option><option>APTUSDT</option><option>ARBUSDT</option><option>OPUSDT</option><option>INJUSDT</option><option>SUIUSDT</option><option>SEIUSDT</option><option>ATOMUSDT</option><option>ICPUSDT</option><option>AAVEUSDT</option><option>ETCUSDT</option><option>FILUSDT</option><option>RENDERUSDT</option><option>FETUSDT</option><option>TAOUSDT</option><option>WIFUSDT</option><option>PEPEUSDT</option><option>BONKUSDT</option><option>FLOKIUSDT</option><option>JUPUSDT</option><option>PYTHUSDT</option><option>GALAUSDT</option><option>SANDUSDT</option><option>MANAUSDT</option><option>AXSUSDT</option><option>HBARUSDT</option><option>VETUSDT</option><option>ALGOUSDT</option><option>QNTUSDT</option><option>RUNEUSDT</option><option>CRVUSDT</option><option>DYDXUSDT</option><option>ENSUSDT</option><option>ARUSDT</option></select><input id="chartSearch" type="search" inputmode="search" autocomplete="off" placeholder="بحث" aria-label="بحث عن عملة" /><select id="chartInterval" aria-label="الفترة الزمنية"><option value="15m">15 دقيقة</option><option value="1h" selected>ساعة</option><option value="4h">4 ساعات</option></select></div><div class="chart-message" id="chartMessage">بانتظار بيانات السوق</div><div class="controls"><button class="iconbtn stop" id="pause" aria-label="إيقاف التداول">Ⅱ</button><button class="iconbtn" id="wallet" aria-label="المحفظة الاحتياطية">▣</button></div></div></header>
+<header class="hero"><div class="top"><div class="bot"><span class="robot-mark"><svg viewBox="0 0 120 120" role="img" aria-label="روبوت AI Crypto Hunter"><use href="#crypto-hunter-robot"/></svg></span></div><div class="brand"><h1>AI Crypto Hunter</h1><p>Smart Trading Bot · التداول الآلي</p></div><div class="status" id="status">● نشط</div></div><div class="market"><div id="chart" aria-label="مخطط شموع Binance Spot"></div><div class="chart-tools"><select id="chartSymbol" aria-label="اختيار العملة"><option>BTCUSDT</option><option>ETHUSDT</option><option>BNBUSDT</option><option>SOLUSDT</option><option>XRPUSDT</option><option>ADAUSDT</option><option>DOGEUSDT</option><option>TRXUSDT</option><option>TONUSDT</option><option>DOTUSDT</option><option>LINKUSDT</option><option>AVAXUSDT</option><option>SHIBUSDT</option><option>LTCUSDT</option><option>BCHUSDT</option><option>NEARUSDT</option><option>UNIUSDT</option><option>APTUSDT</option><option>ARBUSDT</option><option>OPUSDT</option><option>INJUSDT</option><option>SUIUSDT</option><option>SEIUSDT</option><option>ATOMUSDT</option><option>ICPUSDT</option><option>AAVEUSDT</option><option>ETCUSDT</option><option>FILUSDT</option><option>RENDERUSDT</option><option>FETUSDT</option><option>TAOUSDT</option><option>WIFUSDT</option><option>PEPEUSDT</option><option>BONKUSDT</option><option>FLOKIUSDT</option><option>JUPUSDT</option><option>PYTHUSDT</option><option>GALAUSDT</option><option>SANDUSDT</option><option>MANAUSDT</option><option>AXSUSDT</option><option>HBARUSDT</option><option>VETUSDT</option><option>ALGOUSDT</option><option>QNTUSDT</option><option>RUNEUSDT</option><option>CRVUSDT</option><option>DYDXUSDT</option><option>ENSUSDT</option><option>ARUSDT</option></select><input id="chartSearch" type="search" inputmode="search" autocomplete="off" placeholder="بحث" aria-label="بحث عن عملة" /><select id="chartInterval" aria-label="الفترة الزمنية"><option value="15m">15 دقيقة</option><option value="1h" selected>ساعة</option><option value="4h">4 ساعات</option></select></div><div class="chart-message" id="chartMessage">بانتظار بيانات السوق</div><section class="panel section" id="liquidityHeatmap">
+<h2>🌡️ خريطة السيولة الحرارية — دفتر الأوامر المباشر</h2>
+<div class="row"><span>الزوج: <b id="heatSymbolLabel">BTCUSDT</b></span><b id="heatStatus">بانتظار بدء الالتقاط</b></div>
+<div class="heat-legend"><span>🟢 طلبات شراء</span><span>🔴 طلبات بيع</span><span>الأشد سطوعاً = سيولة أكبر</span></div>
+<div id="heatmapGrid" class="heatmap-grid"><div class="heat-empty">اضغط تحديث الخريطة لجمع تدفق دفتر الأوامر لمدة 6 ثوانٍ.</div></div>
+<div class="heat-foot" id="heatSummary">النطاق ±0.5% حول السعر المتوسط · المصدر Binance Spot WebSocket</div>
+<div class="heat-zones" id="heatZones"></div>
+<button class="action" id="heatRefresh" style="width:100%;margin-top:10px">⟳ تحديث خريطة السيولة</button>
+<div class="note">الخريطة تعرض عمق الأوامر المعلنة خلال نافذة الالتقاط، وليست أوامر منفذة. قد تتغير الجدران أو تُلغى، ولا تكشف وحدها الأوامر الوهمية ولا تضمن اتجاه السعر.</div>
+</section><div class="controls"><button class="iconbtn stop" id="pause" aria-label="إيقاف التداول">Ⅱ</button><button class="iconbtn" id="wallet" aria-label="المحفظة الاحتياطية">▣</button></div></div></header>
 <section class="panel balance"><div class="caption">إجمالي قيمة المحفظة التجريبية</div><div class="amount" id="equity">$—</div><div class="gain" id="pnl">+$— · —%</div></section>
 <div class="stats"><section class="panel stat"><div class="ico">📈</div><div class="label">ربح اليوم المحقق</div><strong id="daily">+$0.0000</strong></section><section class="panel stat reserve"><div class="ico">🛡️</div><div class="label">المحفظة الاحتياطية</div><strong id="reserve">$0.0000</strong></section></div>
 <section class="panel section"><h2>◈ تفاصيل التداول التجريبي</h2><div class="row"><span>الرصيد المتاح للتداول</span><b id="cash">$0.0000</b></div><div class="row"><span>قيمة الصفقات المفتوحة</span><b id="openValue">$0.0000</b></div><div class="row"><span>الربح/الخسارة المحققة</span><b id="realized">$0.0000</b></div><div class="row"><span>الربح/الخسارة غير المحققة</span><b id="unrealized">$0.0000</b></div><div class="row"><span>الصفقات المفتوحة / المغلقة</span><b id="counts">0 / 0</b></div><div class="buttons"><button class="action danger" id="stopText">Ⅱ إيقاف التداول</button><button class="action" id="resume">▶ استئناف التداول</button></div></section>
@@ -110,6 +119,13 @@
 
 /* Keep multi-source comparison and raw TradingView alerts running privately in the background. */
 #sourceComparison,#tv-alert-panel,.home-tile[data-page="alerts"]{display:none!important;}
+#liquidityHeatmap .heat-legend{display:flex;flex-wrap:wrap;gap:10px;color:#cfc6ad;font-size:10px;margin:8px 0}
+#liquidityHeatmap .heatmap-grid{display:grid;grid-template-columns:48px repeat(12,minmax(0,1fr));gap:2px;overflow:hidden;direction:ltr;margin-top:8px}
+#liquidityHeatmap .heat-price{font:9px Arial,sans-serif;color:#d7c69d;text-align:right;align-self:center;padding-right:3px}
+#liquidityHeatmap .heat-cell{height:13px;border-radius:2px;background:#20241f;min-width:0}
+#liquidityHeatmap .heat-empty{grid-column:1/-1;text-align:center;color:#aaa;padding:24px 8px;font-size:11px;direction:rtl}
+#liquidityHeatmap .heat-foot{font-size:10px;color:#b8ad94;margin-top:8px;direction:rtl}
+#liquidityHeatmap .heat-zones{font-size:10px;color:#e8d5a8;margin-top:6px;direction:rtl}
 </style>
 <div class="radar-head"><h2>🛰️ رادار صيد الفرص الذكي</h2><span class="status" id="radarStatus">● جاهز</span></div>
 <div class="radar-visual" aria-label="رادار البحث"><div class="radar-sweep" id="radarSweep"></div><div class="radar-cross"></div><div class="radar-coins" id="radarCoins" aria-live="polite" aria-label="أفضل خمس عملات حسب درجة الفرصة"></div></div>
@@ -171,6 +187,37 @@ function renderRadarCoins(rows){
  if(!picks.length){const empty=document.createElement("span");empty.style.cssText="position:absolute;inset:0;display:grid;place-items:center;color:#b9ad92;font-size:11px;text-align:center";empty.textContent="بانتظار نتائج المسح";layer.appendChild(empty);}
 }
 function renderRadar(data){$("radarScanned").textContent=data.scanned??"—";$("radarBuys").textContent=data.buy_count??"—";$("radarQualified").textContent=data.qualified_count??"—";$("radarLast").textContent=new Date().toLocaleTimeString("ar",{hour:"2-digit",minute:"2-digit",second:"2-digit"});$("radarMessage").textContent=data.message||"اكتمل تحليل السوق.";const ss=data.source_status||{};$("sourceBinance").textContent=ss.binance||"غير معروف";$("sourceTradingView").textContent=ss.tradingview||"بانتظار التنبيه";$("sourceBookmap").textContent=ss.bookmap||"غير مدمج بعد";const rows=data.top||[];renderRadarCoins(rows);$("radarResults").innerHTML=rows.length?rows.map((r,i)=>'<div class="radar-result"><div class="row"><span><b style="color:#ffdc80">'+(i+1)+'. '+r.symbol+'</b> · '+r.recommendation+'</span><b>'+Number(r.score).toFixed(0)+'/100</b></div><div class="radar-meta">السعر: '+money(r.price)+' · RSI: '+Number(r.rsi).toFixed(1)+' · حجم التداول: '+Number(r.volume_ratio).toFixed(2)+'x</div><div class="scorebar"><i style="width:'+Math.max(0,Math.min(100,Number(r.score)))+'%"></i></div><div class="radar-meta">'+(r.liquidity&&r.liquidity.available?('السيولة: '+r.liquidity.signal+' · اختلال الدفتر: '+r.liquidity.book_imbalance_pct+'% · تدفق الصفقات: '+r.liquidity.taker_delta_pct+'%'):'بيانات السيولة غير متاحة لهذه العملة')+'</div><div class="radar-meta">'+(r.reason||"تقييم فني مبني على بيانات السوق والتنبيهات")+'</div></div>').join(""):'<div class="note">لم تظهر نتائج في هذه الدورة.</div>';}
+let heatLoading=false,heatTimer=null;
+function renderHeatmap(data){
+ const grid=$("heatmapGrid");grid.replaceChildren();
+ const rows=data.rows||[],frames=data.frames||[];
+ if(!rows.length||!frames.length){grid.innerHTML='<div class="heat-empty">لا توجد بيانات كافية.</div>';return;}
+ grid.style.gridTemplateColumns="48px repeat("+frames.length+",minmax(0,1fr))";
+ const max=Math.max(1,Number(data.max_notional)||1);
+ rows.forEach(row=>{
+  const label=document.createElement("span");label.className="heat-price";
+  label.textContent=Number(row.price).toPrecision(6);grid.appendChild(label);
+  row.values.forEach(value=>{
+   const cell=document.createElement("span");cell.className="heat-cell";
+   const intensity=Math.max(0,Math.min(1,Number(value)/max));
+   const alpha=(.08+intensity*.92).toFixed(2);
+   cell.style.background=row.side==="BID"?"rgba(0,230,145,"+alpha+")":"rgba(255,65,65,"+alpha+")";
+   cell.title=(row.side==="BID"?"شراء":"بيع")+" · "+Number(value).toLocaleString("en-US",{maximumFractionDigits:0})+" USDT";
+   grid.appendChild(cell);
+  });
+ });
+ $("heatSymbolLabel").textContent=data.symbol;
+ $("heatSummary").textContent="السعر المتوسط: "+Number(data.mid).toPrecision(8)+" USDT · نطاق ±0.5% · "+frames.length+" عينة خلال "+data.duration_seconds+" ثوانٍ";
+ $("heatZones").textContent=(data.strongest_zones||[]).map((z,i)=>(i+1)+") "+(z.side==="BID"?"دعم شراء":"عرض بيع")+" عند "+Number(z.price).toPrecision(7)+" · "+Number(z.notional).toLocaleString("en-US",{maximumFractionDigits:0})+" USDT").join("  |  ");
+}
+async function loadHeatmap(){
+ if(heatLoading)return;heatLoading=true;$("heatRefresh").disabled=true;$("heatStatus").textContent="● يجمع تدفق السيولة...";
+ try{const data=await api("liquidity_heatmap",{symbol:$("chartSymbol").value});renderHeatmap(data);$("heatStatus").textContent="● اكتمل الالتقاط";
+ }catch(e){$("heatStatus").textContent="● تعذر الالتقاط";$("heatmapGrid").innerHTML='<div class="heat-empty">'+String(e.message||"تعذر تحميل الخريطة.")+'</div>';}
+ finally{heatLoading=false;$("heatRefresh").disabled=false;}
+}
+$("heatRefresh").onclick=loadHeatmap;
+$("chartSymbol").addEventListener("change",()=>{if($("liquidityHeatmap"))loadHeatmap();});
 function renderTradingViewAlerts(data){
  const alerts=data.alerts||[];
  $("tvAlertCount").textContent=alerts.length;
@@ -226,10 +273,10 @@ async function loadChart(){
 
 document.querySelectorAll("[data-page]").forEach(btn=>btn.addEventListener("click",()=>{
  const page=btn.dataset.page;
- if(page==="portfolio"||page==="alerts"){document.getElementById("home-screen").style.display="none";document.getElementById("dashboard-screen").style.display="block";refresh();loadChart();loadTradingViewAlerts();if(page==="alerts")setTimeout(()=>$("tv-alert-panel").scrollIntoView({behavior:"smooth",block:"center"}),250);return;}
+ if(page==="portfolio"||page==="alerts"){document.getElementById("home-screen").style.display="none";document.getElementById("dashboard-screen").style.display="block";refresh();loadChart();loadHeatmap();loadTradingViewAlerts();if(page==="alerts")setTimeout(()=>$("tv-alert-panel").scrollIntoView({behavior:"smooth",block:"center"}),250);return;}
  if(page==="help"){tg?.sendData("help");return;}
  tg?.sendData("page:"+page);
 }));
-const chartSymbols=Array.from($("chartSymbol").options).map(o=>o.value);$("chartSearch").addEventListener("input",()=>{const q=$("chartSearch").value.trim().toUpperCase().replace(/[^A-Z0-9]/g,"");const match=chartSymbols.find(s=>s===q||s.startsWith(q));if(match){$("chartSymbol").value=match;loadChart();}});$("chartSymbol").addEventListener("change",()=>{ $("chartSearch").value="";loadChart();});$("chartInterval").addEventListener("change",loadChart);setInterval(()=>{if(document.getElementById("dashboard-screen").style.display==="block"){refresh();loadChart();loadTradingViewAlerts();}},60000);
+const chartSymbols=Array.from($("chartSymbol").options).map(o=>o.value);$("chartSearch").addEventListener("input",()=>{const q=$("chartSearch").value.trim().toUpperCase().replace(/[^A-Z0-9]/g,"");const match=chartSymbols.find(s=>s===q||s.startsWith(q));if(match){$("chartSymbol").value=match;loadChart();}});$("chartSymbol").addEventListener("change",()=>{ $("chartSearch").value="";loadChart();});$("chartInterval").addEventListener("change",loadChart);setInterval(()=>{if(document.getElementById("dashboard-screen").style.display==="block"){refresh();loadChart();loadTradingViewAlerts();loadHeatmap();}},60000);
 })();
 </script></body></html>
