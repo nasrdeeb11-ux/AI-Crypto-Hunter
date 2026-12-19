@@ -3,6 +3,7 @@ import hashlib
 import hmac
 import json
 import logging
+import math
 import os
 import re
 import time
@@ -35,6 +36,7 @@ TRADINGVIEW_WEBHOOK_SECRET = os.getenv("TRADINGVIEW_WEBHOOK_SECRET", "").strip()
 TRADINGVIEW_ALERTS = deque(maxlen=50)
 TRADINGVIEW_ALERT_IDS = set()
 TRADINGVIEW_ALERT_RATE = {}
+DASHBOARD_REQUEST_RATE = {}
 # TradingView accepts any syntactically valid Binance Spot USDT pair.
 TRADINGVIEW_SYMBOL_PATTERN = re.compile(r"^[A-Z0-9]{2,24}USDT$")
 LIQUIDITY_COLLECTOR_TASK = None
@@ -94,17 +96,45 @@ class HealthHandler(tornado.web.RequestHandler):
     """Simple public health check for hosting monitors."""
 
     def get(self):
+        _security_headers(self)
         self.set_header("Content-Type", "text/plain; charset=utf-8")
-        self.set_header("Cache-Control", "no-store")
         self.write("ok")
 
 
 
+
+def _allow_rate(store, key, limit, window_seconds, now=None, max_keys=1024):
+    now = time.time() if now is None else now
+    recent = [stamp for stamp in store.get(key, []) if 0 <= now - stamp < window_seconds]
+    if len(recent) >= limit:
+        store[key] = recent
+        return False
+    recent.append(now)
+    if key not in store and len(store) >= max_keys:
+        oldest_key = min(store, key=lambda item: max(store[item], default=0))
+        store.pop(oldest_key, None)
+    store[key] = recent
+    return True
+
+
+def _security_headers(handler):
+    handler.set_header("X-Content-Type-Options", "nosniff")
+    handler.set_header("Referrer-Policy", "strict-origin-when-cross-origin")
+    handler.set_header("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
+    handler.set_header("Cache-Control", "no-store")
+
+
 def validate_webapp_init_data(init_data):
     """Validate Telegram Mini App initData and return the authenticated user."""
-    if not init_data or not TOKEN:
+    if not isinstance(init_data, str) or not init_data or len(init_data) > 16384 or not TOKEN:
         raise ValueError("افتح اللوحة من داخل Telegram لتأكيد هويتك.")
-    fields = dict(parse_qsl(init_data, keep_blank_values=True))
+    try:
+        pairs = parse_qsl(init_data, keep_blank_values=True, strict_parsing=True, max_num_fields=32)
+    except ValueError as exc:
+        raise ValueError("بيانات جلسة Telegram غير صالحة.") from exc
+    if len({key for key, _ in pairs}) != len(pairs):
+        raise ValueError("بيانات جلسة Telegram تحتوي حقولاً مكررة.")
+    fields = dict(pairs)
     received_hash = fields.pop("hash", "")
     if not received_hash:
         raise ValueError("بيانات جلسة Telegram غير مكتملة.")
@@ -112,24 +142,34 @@ def validate_webapp_init_data(init_data):
         auth_date = int(fields.get("auth_date", "0"))
     except ValueError as exc:
         raise ValueError("تاريخ جلسة Telegram غير صالح.") from exc
-    if not auth_date or abs(time.time() - auth_date) > 86400:
-        raise ValueError("انتهت صلاحية جلسة Telegram؛ أعد فتح اللوحة.")
+    now = time.time()
+    if not auth_date or auth_date > now + 60 or now - auth_date > 3600:
+        raise ValueError("انتهت صلاحية جلسة Telegram أو أن توقيتها غير صالح؛ أعد فتح اللوحة.")
     check_string = "\n".join(f"{key}={fields[key]}" for key in sorted(fields))
     secret_key = hmac.new(b"WebAppData", TOKEN.encode(), hashlib.sha256).digest()
     expected_hash = hmac.new(secret_key, check_string.encode(), hashlib.sha256).hexdigest()
     if not hmac.compare_digest(expected_hash, received_hash):
         raise ValueError("تعذر التحقق من جلسة Telegram.")
-    user = json.loads(fields.get("user", "{}"))
-    user_id = int(user.get("id", 0))
+    try:
+        user = json.loads(fields.get("user", "{}"))
+        if not isinstance(user, dict):
+            raise ValueError("بيانات المستخدم غير صالحة.")
+        user_id = int(user.get("id", 0))
+    except (json.JSONDecodeError, TypeError, ValueError) as exc:
+        raise ValueError("بيانات حساب Telegram غير صالحة.") from exc
     if not user_id:
         raise ValueError("تعذر تحديد حساب Telegram.")
-    if bot.ADMIN_CHAT_ID and str(user_id) != bot.ADMIN_CHAT_ID:
-        raise ValueError("هذا التطبيق مخصص للمستخدم المصرح له فقط.")
+    if not bot.ADMIN_CHAT_ID or str(user_id) != bot.ADMIN_CHAT_ID:
+        raise ValueError("هذا التطبيق مخصص لحساب المالك المصرح به فقط؛ تحقق من إعداد ADMIN_CHAT_ID.")
     return user_id
 
 
 class TradingViewAlertHandler(tornado.web.RequestHandler):
     """Receive TradingView alerts for radar display only; never place orders."""
+
+    def set_default_headers(self):
+        _security_headers(self)
+        self.set_header("Content-Type", "application/json; charset=utf-8")
 
     def post(self):
         if not TRADINGVIEW_WEBHOOK_SECRET:
@@ -140,22 +180,21 @@ class TradingViewAlertHandler(tornado.web.RequestHandler):
             self.set_status(413)
             self.write({"ok": False, "error": "Payload too large."})
             return
+        now = time.time()
+        client_ip = self.request.remote_ip or "unknown"
+        if not _allow_rate(TRADINGVIEW_ALERT_RATE, client_ip, 20, 60, now):
+            self.set_status(429)
+            self.write({"ok": False, "error": "Rate limit exceeded."})
+            return
         try:
             payload = json.loads(self.request.body or b"{}")
+            if not isinstance(payload, dict):
+                raise ValueError("Payload must be a JSON object.")
             supplied_secret = str(payload.get("secret", ""))
             if not hmac.compare_digest(supplied_secret, TRADINGVIEW_WEBHOOK_SECRET):
                 self.set_status(401)
                 self.write({"ok": False, "error": "Unauthorized."})
                 return
-            now = time.time()
-            client_ip = self.request.remote_ip or "unknown"
-            recent = [stamp for stamp in TRADINGVIEW_ALERT_RATE.get(client_ip, []) if now - stamp < 60]
-            if len(recent) >= 20:
-                self.set_status(429)
-                self.write({"ok": False, "error": "Rate limit exceeded."})
-                return
-            recent.append(now)
-            TRADINGVIEW_ALERT_RATE[client_ip] = recent
             alert_id = str(payload.get("alert_id", "")).strip()
             symbol = str(payload.get("symbol", "")).upper().strip()
             side = str(payload.get("action", "")).upper().strip()
@@ -171,10 +210,10 @@ class TradingViewAlertHandler(tornado.web.RequestHandler):
             timestamp = float(payload.get("timestamp", 0))
             if timestamp > 10000000000:
                 timestamp /= 1000
-            if not timestamp or abs(now - timestamp) > 300:
+            if not math.isfinite(timestamp) or timestamp <= 0 or abs(now - timestamp) > 300:
                 raise ValueError("Alert timestamp is stale or invalid.")
             price = float(payload.get("price", 0))
-            if price <= 0 or price != price or price == float("inf"):
+            if not math.isfinite(price) or price <= 0:
                 raise ValueError("Invalid alert price.")
             alert = {
                 "id": alert_id, "symbol": symbol, "action": side,
@@ -194,24 +233,38 @@ class TradingViewAlertHandler(tornado.web.RequestHandler):
 
 class MiniAppHandler(tornado.web.RequestHandler):
     def get(self):
+        _security_headers(self)
         self.set_header("Content-Type", "text/html; charset=utf-8")
-        self.set_header("Cache-Control", "no-store")
         self.write(Path(__file__).with_name("webapp.html").read_text(encoding="utf-8"))
 
 
 class DashboardAPIHandler(tornado.web.RequestHandler):
     def set_default_headers(self):
+        _security_headers(self)
         self.set_header("Content-Type", "application/json; charset=utf-8")
-        self.set_header("Cache-Control", "no-store")
 
     async def post(self):
+        if len(self.request.body or b"") > 32768:
+            self.set_status(413)
+            self.write(json.dumps({"ok": False, "error": "Payload too large."}, ensure_ascii=False))
+            return
+        client_ip = self.request.remote_ip or "unknown"
+        if not _allow_rate(DASHBOARD_REQUEST_RATE, client_ip, 90, 60):
+            self.set_status(429)
+            self.write(json.dumps({"ok": False, "error": "طلبات كثيرة؛ حاول بعد قليل."}, ensure_ascii=False))
+            return
         try:
             payload = json.loads(self.request.body or b"{}")
+            if not isinstance(payload, dict):
+                raise ValueError("يجب أن يكون الطلب كائن JSON صالحاً.")
             init_data = payload.get("init_data", "")
-            log.warning("Mini App auth diagnostics: init_data_present=%s init_data_length=%s bot_token_present=%s", bool(init_data), len(init_data) if isinstance(init_data, str) else -1, bool(TOKEN))
+            if not isinstance(init_data, str):
+                raise ValueError("بيانات جلسة Telegram غير صالحة.")
             chat_id = validate_webapp_init_data(init_data)
             ensure_liquidity_collector()
             action = payload.get("action", "refresh")
+            if not isinstance(action, str) or action not in {"pause", "resume", "withdraw_profit", "set_trade_amount", "market_chart", "liquidity_heatmap", "liquidity_history", "tradingview_alerts", "radar_scan", "refresh"}:
+                raise ValueError("نوع العملية غير صالح.")
             if action == "pause":
                 bot.engine.set_paused(chat_id, True)
                 data = {"message": "تم إيقاف فتح الصفقات الافتراضية."}
@@ -452,6 +505,7 @@ class HealthWebhookApp(WebhookAppClass):
 
     def __init__(self, webhook_path, bot, update_queue, secret_token=None):
         super().__init__(webhook_path, bot, update_queue, secret_token)
+        self.settings["max_body_size"] = 1048576
         self.add_handlers(r".*$", [
             (r"/health/?", HealthHandler),
             (r"/app/?", MiniAppHandler),
@@ -490,6 +544,8 @@ def main():
         raise SystemExit("Missing TELEGRAM_BOT_TOKEN environment variable")
     if not WEBHOOK_SECRET:
         raise SystemExit("Missing WEBHOOK_SECRET environment variable")
+    if not bot.ADMIN_CHAT_ID or not bot.ADMIN_CHAT_ID.isdigit():
+        raise SystemExit("Missing or invalid ADMIN_CHAT_ID; refusing to start without an owner allow-list.")
     if not BASE_URL:
         raise SystemExit("Missing RENDER_EXTERNAL_URL environment variable")
 
@@ -509,7 +565,7 @@ def main():
         ("signals", bot.signals), ("paperbuy", bot.paperbuy), ("portfolio", bot.portfolio),
         ("trades", bot.trades), ("sell", bot.sell), ("performance", bot.performance),
         ("risk", bot.risk), ("stop", bot.stop), ("resume", bot.resume),
-        ("resetdemo", bot.resetdemo),
+        ("resetdemo", bot.resetdemo), ("paperbackup", bot.paperbackup),
     ]
     for command, handler in handlers:
         app.add_handler(CommandHandler(command, handler))

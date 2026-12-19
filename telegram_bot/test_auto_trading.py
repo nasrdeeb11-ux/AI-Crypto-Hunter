@@ -20,6 +20,9 @@ class PaperAutoTradingTests(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.engine = PaperEngine(os.path.join(self.tmp.name, "paper.db"))
+        self.engine._account(123)
+        self.engine.db.execute("UPDATE accounts SET balance=1000, auto_trade_amount=20 WHERE chat_id=123")
+        self.engine.db.commit()
 
     def tearDown(self):
         self.engine.db.close()
