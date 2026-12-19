@@ -11,6 +11,9 @@ class ReservedWalletTests(unittest.TestCase):
         os.close(handle)
         self.engine = PaperEngine(self.path)
         self.chat_id = 12345
+        self.engine._account(self.chat_id)
+        self.engine.db.execute("UPDATE accounts SET balance=1000 WHERE chat_id=?", (self.chat_id,))
+        self.engine.db.commit()
 
     def tearDown(self):
         self.engine.db.close()
