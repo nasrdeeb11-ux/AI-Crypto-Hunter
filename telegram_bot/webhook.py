@@ -202,6 +202,13 @@ class DashboardAPIHandler(tornado.web.RequestHandler):
                     ],
                     "message": "شموع Binance Spot المغلقة — بيانات سوق حقيقية، دون تنفيذ أوامر.",
                 }
+            elif action == "liquidity_heatmap":
+                from crypto_scanner import capture_liquidity_heatmap
+                symbol = str(payload.get("symbol", "BTCUSDT")).upper()
+                allowed = {"BTCUSDT", "ETHUSDT", "BNBUSDT", "SOLUSDT", "XRPUSDT", "ADAUSDT", "DOGEUSDT", "TRXUSDT", "TONUSDT", "DOTUSDT", "LINKUSDT", "AVAXUSDT", "SHIBUSDT", "LTCUSDT", "BCHUSDT", "NEARUSDT", "UNIUSDT", "APTUSDT", "ARBUSDT", "OPUSDT", "INJUSDT", "SUIUSDT", "SEIUSDT", "ATOMUSDT", "ICPUSDT", "AAVEUSDT", "ETCUSDT", "FILUSDT", "RENDERUSDT", "FETUSDT", "TAOUSDT", "WIFUSDT", "PEPEUSDT", "BONKUSDT", "FLOKIUSDT", "JUPUSDT", "PYTHUSDT", "GALAUSDT", "SANDUSDT", "MANAUSDT", "AXSUSDT", "HBARUSDT", "VETUSDT", "ALGOUSDT", "QNTUSDT", "RUNEUSDT", "CRVUSDT", "DYDXUSDT", "ENSUSDT", "ARUSDT"}
+                if symbol not in allowed:
+                    raise ValueError("اختر زوجاً من قائمة العملات المدعومة.")
+                data = await capture_liquidity_heatmap(symbol)
             elif action == "tradingview_alerts":
                 data = {
                     "configured": bool(TRADINGVIEW_WEBHOOK_SECRET),
