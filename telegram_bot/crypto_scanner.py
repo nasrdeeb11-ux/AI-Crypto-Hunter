@@ -7,7 +7,7 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 BASE = "https://data-api.binance.vision/api/v3"
 QUOTE_ASSET = "USDT"
 MIN_QUOTE_VOLUME = 5_000_000.0
-UNIVERSE_LIMIT = 50
+UNIVERSE_LIMIT = None  # Scan every eligible Binance Spot USDT pair; no fixed coin-count cap.
 MAX_WORKERS = 8
 INTERVAL = "1h"
 EXCLUDED_SUFFIXES = ("UPUSDT", "DOWNUSDT", "BULLUSDT", "BEARUSDT")
@@ -85,7 +85,7 @@ def discover_symbols(limit=UNIVERSE_LIMIT, min_quote_volume=MIN_QUOTE_VOLUME):
             if volume >= min_quote_volume:
                 eligible.append((symbol, volume))
     eligible.sort(key=lambda pair: pair[1], reverse=True)
-    return eligible[:limit]
+    return eligible if limit is None else eligible[:max(1, int(limit))]
 
 
 def scan_symbol(symbol, quote_volume=0.0):
