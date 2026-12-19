@@ -24,7 +24,7 @@ class PaperEngine:
         self.db.executescript("""
         CREATE TABLE IF NOT EXISTS accounts(
           chat_id INTEGER PRIMARY KEY, balance REAL NOT NULL DEFAULT 10,
-          risk_pct REAL NOT NULL DEFAULT 2, auto_trade_amount REAL NOT NULL DEFAULT 20, paused INTEGER NOT NULL DEFAULT 0, auto_enabled INTEGER NOT NULL DEFAULT 0
+          risk_pct REAL NOT NULL DEFAULT 1, auto_trade_amount REAL NOT NULL DEFAULT 5, paused INTEGER NOT NULL DEFAULT 0, auto_enabled INTEGER NOT NULL DEFAULT 0
         );
         CREATE TABLE IF NOT EXISTS positions(
           id INTEGER PRIMARY KEY AUTOINCREMENT, chat_id INTEGER NOT NULL,
@@ -84,7 +84,7 @@ class PaperEngine:
 
     @_db_serialized
     def _account(self, chat_id):
-        self.db.execute("INSERT OR IGNORE INTO accounts(chat_id) VALUES(?)", (chat_id,))
+        self.db.execute("INSERT OR IGNORE INTO accounts(chat_id,balance,risk_pct,auto_trade_amount) VALUES(?,10,1,5)", (chat_id,))
         self.db.commit()
         return self.db.execute("SELECT * FROM accounts WHERE chat_id=?", (chat_id,)).fetchone()
 
