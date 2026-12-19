@@ -12,7 +12,7 @@ class PaperEngine:
         self.db.row_factory = sqlite3.Row
         self.db.executescript("""
         CREATE TABLE IF NOT EXISTS accounts(
-          chat_id INTEGER PRIMARY KEY, balance REAL NOT NULL DEFAULT 1000,
+          chat_id INTEGER PRIMARY KEY, balance REAL NOT NULL DEFAULT 10,
           risk_pct REAL NOT NULL DEFAULT 2, auto_trade_amount REAL NOT NULL DEFAULT 20, paused INTEGER NOT NULL DEFAULT 0, auto_enabled INTEGER NOT NULL DEFAULT 0
         );
         CREATE TABLE IF NOT EXISTS positions(
@@ -25,7 +25,23 @@ class PaperEngine:
           chat_id INTEGER PRIMARY KEY, balance REAL NOT NULL DEFAULT 0
         );
         """)
-        self.db.commit()
+        self.db.execute("""
+        CREATE TABLE IF NOT EXISTS app_migrations(
+          version TEXT PRIMARY KEY, applied_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+        )
+        """)
+        migration = "paper_starting_balance_10_usdt"
+        if not self.db.execute("SELECT 1 FROM app_migrations WHERE version=?", (migration,)).fetchone():
+            self.db.execute("""
+                UPDATE accounts SET balance=10
+                WHERE balance=1000
+                  AND NOT EXISTS (
+                    SELECT 1 FROM positions
+                    WHERE positions.chat_id=accounts.chat_id AND positions.status='OPEN'
+                  )
+            """)
+            self.db.execute("INSERT INTO app_migrations(version) VALUES(?)", (migration,))
+            self.db.commit()
         # Backward-compatible migration for databases created before close timestamps.
         columns = {row["name"] for row in self.db.execute("PRAGMA table_info(positions)")}
         if "closed_at" not in columns:
@@ -561,8 +577,8 @@ class PaperEngine:
     def reset(self, chat_id):
         self.db.execute("DELETE FROM positions WHERE chat_id=?", (chat_id,))
         self.db.execute(
-            "INSERT INTO accounts(chat_id,balance,risk_pct,paused) VALUES(?,1000,2,0) "
-            "ON CONFLICT(chat_id) DO UPDATE SET balance=1000,risk_pct=2,paused=0,compound_balance=0",
+            "INSERT INTO accounts(chat_id,balance,risk_pct,auto_trade_amount,paused) VALUES(?,10,1,1,0) "
+            "ON CONFLICT(chat_id) DO UPDATE SET balance=10,risk_pct=1,auto_trade_amount=1,paused=0,compound_balance=0",
             (chat_id,)
         )
         self.db.commit()
