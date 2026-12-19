@@ -112,8 +112,9 @@ def validate_webapp_init_data(init_data):
         auth_date = int(fields.get("auth_date", "0"))
     except ValueError as exc:
         raise ValueError("تاريخ جلسة Telegram غير صالح.") from exc
-    if not auth_date or abs(time.time() - auth_date) > 3600:
-        raise ValueError("انتهت صلاحية جلسة Telegram؛ أعد فتح اللوحة.")
+    now = time.time()
+    if not auth_date or auth_date > now + 60 or now - auth_date > 3600:
+        raise ValueError("انتهت صلاحية جلسة Telegram أو أن توقيتها غير صالح؛ أعد فتح اللوحة.")
     check_string = "\n".join(f"{key}={fields[key]}" for key in sorted(fields))
     secret_key = hmac.new(b"WebAppData", TOKEN.encode(), hashlib.sha256).digest()
     expected_hash = hmac.new(secret_key, check_string.encode(), hashlib.sha256).hexdigest()
@@ -490,6 +491,8 @@ def main():
         raise SystemExit("Missing TELEGRAM_BOT_TOKEN environment variable")
     if not WEBHOOK_SECRET:
         raise SystemExit("Missing WEBHOOK_SECRET environment variable")
+    if not bot.ADMIN_CHAT_ID or not bot.ADMIN_CHAT_ID.isdigit():
+        raise SystemExit("Missing or invalid ADMIN_CHAT_ID; refusing to start without an owner allow-list.")
     if not BASE_URL:
         raise SystemExit("Missing RENDER_EXTERNAL_URL environment variable")
 
