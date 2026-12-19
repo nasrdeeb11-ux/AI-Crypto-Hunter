@@ -155,6 +155,23 @@ body{padding:7px 7px 24px;background:radial-gradient(ellipse at 50% -5%,#30210d 
  #dashboard-screen .summary-pair,#dashboard-screen .summary-profit,#dashboard-screen .summary-risk{font-size:clamp(7px,2vw,10px)}
 }
 </style>
+<style>
+/* Telegram mobile header clearance and compact chart price tags */
+@media(max-width:600px){
+ #dashboard-screen .chart-shell{margin-top:68px!important;padding:4px!important}
+ #dashboard-screen .chart-toolbar{margin:0 0 4px!important;padding:2px!important}
+ #dashboard-screen .chart-tools{gap:3px!important}
+ #dashboard-screen .symbol-picker{height:31px!important;min-height:31px;padding:0 4px!important}
+ #dashboard-screen .chart-tools select#chartSymbol{height:29px!important;font-size:11px!important}
+ #dashboard-screen .timeframe-switch{gap:3px!important}
+ #dashboard-screen .timeframe{height:29px!important;min-height:29px;padding:2px!important;font-size:11px!important}
+ #dashboard-screen .chart-heat-jump{height:29px!important;min-height:29px;padding:2px 4px!important;font-size:9px!important}
+ #dashboard-screen .market{height:clamp(175px,43vw,245px)!important}
+ #dashboard-screen .chart-annotations .chart-tag{right:4px!important;min-width:66px!important;max-width:78px!important;width:78px!important;padding:2px 4px!important;border-width:1px!important;border-radius:7px!important;box-shadow:0 0 5px currentColor!important;line-height:1.05!important}
+ #dashboard-screen .chart-annotations .chart-tag span{font-size:8px!important;font-weight:700!important}
+ #dashboard-screen .chart-annotations .chart-tag b{font-size:9px!important;margin-top:1px!important;overflow-wrap:anywhere}
+}
+</style>
 </head>
 <body><svg aria-hidden="true" width="0" height="0" style="position:absolute;overflow:hidden"><defs>
 <linearGradient id="rb-metal" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#fff" /><stop offset=".22" stop-color="#aeb9c2"/><stop offset=".48" stop-color="#45515d"/><stop offset=".72" stop-color="#e2e8ec"/><stop offset="1" stop-color="#626c76"/></linearGradient>
@@ -390,8 +407,23 @@ const pauseButton=$("pause");if(pauseButton)pauseButton.onclick=()=>action($("st
 let marketChart=null,candleSeries=null,volumeSeries=null,chartLoading=false,activeChartSymbol=null,activeChartPosition=null,chartPriceLines=[];
 function positionChartAnnotations(entry,target,stop){
  const layer=$("chartAnnotations");if(!layer||!candleSeries)return;
- const place=(id,price)=>{const el=$(id);if(!el)return;if(!price){el.style.display="none";return;}const y=candleSeries.priceToCoordinate(Number(price));if(y==null||!Number.isFinite(y)){el.style.display="none";return;}el.style.display="block";el.style.top=Math.max(5,Math.min(layer.clientHeight-el.offsetHeight-5,y-el.offsetHeight/2))+"px";el.querySelector("b").textContent=Number(price).toLocaleString("en-US",{maximumSignificantDigits:7});};
- place("chartTargetTag",target);place("chartEntryTag",entry);place("chartStopTag",stop);
+ const items=[["chartTargetTag",target],["chartEntryTag",entry],["chartStopTag",stop]].map(([id,price])=>{
+  const el=$(id);if(!el||!price){if(el)el.style.display="none";return null;}
+  const y=candleSeries.priceToCoordinate(Number(price));
+  if(y==null||!Number.isFinite(y)){el.style.display="none";return null;}
+  el.style.display="block";el.querySelector("b").textContent=Number(price).toLocaleString("en-US",{maximumSignificantDigits:7});
+  return {el,top:Math.max(4,Math.min(layer.clientHeight-el.offsetHeight-4,y-el.offsetHeight/2))};
+ }).filter(Boolean).sort((a,b)=>a.top-b.top);
+ const gap=3;
+ for(let n=1;n<items.length;n++){
+  const prev=items[n-1],cur=items[n],minTop=prev.top+prev.el.offsetHeight+gap;
+  if(cur.top<minTop)cur.top=minTop;
+ }
+ if(items.length){
+  const last=items[items.length-1],overflow=last.top+last.el.offsetHeight-(layer.clientHeight-4);
+  if(overflow>0){for(const item of items)item.top=Math.max(4,item.top-overflow);}
+ }
+ items.forEach(item=>item.el.style.top=item.top+"px");
 }
 function drawChartLevels(analysis,symbol){
  chartPriceLines.forEach(line=>{try{candleSeries.removePriceLine(line)}catch(e){}});
