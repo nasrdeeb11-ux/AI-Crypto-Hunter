@@ -112,7 +112,7 @@ def validate_webapp_init_data(init_data):
         auth_date = int(fields.get("auth_date", "0"))
     except ValueError as exc:
         raise ValueError("تاريخ جلسة Telegram غير صالح.") from exc
-    if not auth_date or abs(time.time() - auth_date) > 86400:
+    if not auth_date or abs(time.time() - auth_date) > 3600:
         raise ValueError("انتهت صلاحية جلسة Telegram؛ أعد فتح اللوحة.")
     check_string = "\n".join(f"{key}={fields[key]}" for key in sorted(fields))
     secret_key = hmac.new(b"WebAppData", TOKEN.encode(), hashlib.sha256).digest()
@@ -123,8 +123,8 @@ def validate_webapp_init_data(init_data):
     user_id = int(user.get("id", 0))
     if not user_id:
         raise ValueError("تعذر تحديد حساب Telegram.")
-    if bot.ADMIN_CHAT_ID and str(user_id) != bot.ADMIN_CHAT_ID:
-        raise ValueError("هذا التطبيق مخصص للمستخدم المصرح له فقط.")
+    if not bot.ADMIN_CHAT_ID or str(user_id) != bot.ADMIN_CHAT_ID:
+        raise ValueError("هذا التطبيق مخصص لحساب المالك المصرح به فقط؛ تحقق من إعداد ADMIN_CHAT_ID.")
     return user_id
 
 
