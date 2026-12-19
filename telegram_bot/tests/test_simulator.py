@@ -11,6 +11,9 @@ class PaperEngineTests(unittest.TestCase):
         self.tmp = tempfile.TemporaryDirectory()
         self.engine = PaperEngine(str(Path(self.tmp.name) / "test.db"))
         self.chat = 12345
+        self.engine._account(self.chat)
+        self.engine.db.execute("UPDATE accounts SET balance=1000 WHERE chat_id=?", (self.chat,))
+        self.engine.db.commit()
 
     def tearDown(self):
         self.engine.db.close()
