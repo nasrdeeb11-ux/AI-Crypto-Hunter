@@ -278,7 +278,9 @@ class PaperEngine:
             unrealized += pnl
             positions.append({
                 "symbol": row["market_id"], "entry": float(row["entry_price"]),
-                "price": float(mark), "value": round(value, 8), "pnl": round(pnl, 8)
+                "price": float(mark), "value": round(value, 8), "pnl": round(pnl, 8),
+                "stop_loss": float(row["stop_loss"]) if row["stop_loss"] is not None else None,
+                "take_profit": float(row["take_profit"]) if row["take_profit"] is not None else None
             })
         closed = self.db.execute(
             "SELECT COALESCE(SUM(pnl),0) AS pnl, COUNT(*) AS count FROM positions "
