@@ -34,7 +34,7 @@ TRADINGVIEW_WEBHOOK_SECRET = os.getenv("TRADINGVIEW_WEBHOOK_SECRET", "").strip()
 TRADINGVIEW_ALERTS = deque(maxlen=50)
 TRADINGVIEW_ALERT_IDS = set()
 TRADINGVIEW_ALERT_RATE = {}
-TRADINGVIEW_ALLOWED_SYMBOLS = {"BTCUSDT", "ETHUSDT", "BNBUSDT", "SOLUSDT"}
+TRADINGVIEW_ALLOWED_SYMBOLS = frozenset(["BTCUSDT","ETHUSDT","BNBUSDT","SOLUSDT","XRPUSDT","ADAUSDT","DOGEUSDT","TRXUSDT","TONUSDT","DOTUSDT","LINKUSDT","AVAXUSDT","SHIBUSDT","LTCUSDT","BCHUSDT","NEARUSDT","UNIUSDT","APTUSDT","ARBUSDT","OPUSDT","INJUSDT","SUIUSDT","SEIUSDT","ATOMUSDT","ICPUSDT","AAVEUSDT","ETCUSDT","FILUSDT","RENDERUSDT","FETUSDT","TAOUSDT","WIFUSDT","PEPEUSDT","BONKUSDT","FLOKIUSDT","JUPUSDT","PYTHUSDT","GALAUSDT","SANDUSDT","MANAUSDT","AXSUSDT","HBARUSDT","VETUSDT","ALGOUSDT","QNTUSDT","RUNEUSDT","CRVUSDT","DYDXUSDT","ENSUSDT","ARUSDT"])
 LIQUIDITY_COLLECTOR_TASK = None
 
 
@@ -379,6 +379,15 @@ class DashboardAPIHandler(tornado.web.RequestHandler):
                                    else "Binance + Liquidity" if flow.get("available")
                                    else "Binance + TradingView" if tv else "Binance فقط"),
                         "tv_action": tv_side, "liquidity": flow,
+                        "source_checks": {
+                            "binance": "متصل" if bn_side in {"BUY", "SELL"} else "لا توجد إشارة اتجاه",
+                            "tradingview": (("تأكيد شراء" if tv_side == "BUY" else "تأكيد هبوط")
+                                            if tv_side else "بانتظار تنبيه حديث"),
+                            "liquidity": (("تأكيد شراء" if flow_side == "BUY" else "تأكيد بيع")
+                                          if flow_side else
+                                          "بيانات متاحة لكن غير حاسمة" if flow.get("available")
+                                          else "بيانات غير متاحة"),
+                        },
                         "recommendation": recommendation,
                         "reason": reason, "qualified": is_qualified,
                     })
@@ -387,8 +396,9 @@ class DashboardAPIHandler(tornado.web.RequestHandler):
                     "qualified_count": len(qualified),
                     "source_status": {
                         "binance": "متصل — بيانات Spot مباشرة",
-                        "tradingview": ("متصل — توجد تنبيهات حديثة" if latest_tv else
-                                        "بانتظار تنبيه حديث؛ تحقق من إعداد Webhook"),
+                        "tradingview": (f"متصل — {len(latest_tv)} تنبيه حديث من العملات المدعومة ({len(TRADINGVIEW_ALLOWED_SYMBOLS)} زوجاً)"
+                                        if latest_tv else
+                                        f"Webhook جاهز لـ{len(TRADINGVIEW_ALLOWED_SYMBOLS)} زوجاً؛ بانتظار تنبيه حديث"),
                         "bookmap": ("محرك سيولة متصل عبر Binance — دفتر الأوامر وتدفق الصفقات"
                                     if any(flow.get("available") for flow in flow_rows)
                                     else "تعذر جلب بيانات السيولة حالياً"),
