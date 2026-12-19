@@ -240,7 +240,17 @@ class DashboardAPIHandler(tornado.web.RequestHandler):
                     raise ValueError("أدخل زوج Binance Spot USDT صالحاً.")
                 if interval not in {"15m", "1h", "4h"}:
                     raise ValueError("الفترة الزمنية غير مدعومة.")
-                candles = await asyncio.to_thread(fetch_closed_klines, symbol, interval, 120)
+                from crypto_scanner import scan_symbol
+                candles, analysis = await asyncio.gather(
+                    asyncio.to_thread(fetch_closed_klines, symbol, interval, 120),
+                    asyncio.to_thread(scan_symbol, symbol),
+                    return_exceptions=True,
+                )
+                if isinstance(candles, Exception):
+                    raise candles
+                if isinstance(analysis, Exception):
+                    log.warning("Chart technical levels unavailable for %s: %s", symbol, analysis)
+                    analysis = None
                 data = {
                     "symbol": symbol,
                     "interval": interval,
@@ -254,7 +264,19 @@ class DashboardAPIHandler(tornado.web.RequestHandler):
                         }
                         for row in candles
                     ],
-                    "message": "شموع Binance Spot المغلقة — بيانات سوق حقيقية، دون تنفيذ أوامر.",
+                    "analysis": ({
+                        "signal": analysis["signal"],
+                        "score": analysis["score"],
+                        "reference_entry": analysis["price"] if analysis["signal"] == "شراء محتمل" else None,
+                        "stop_loss": analysis["stop_loss"],
+                        "targets": analysis["targets"],
+                        "target_pcts": analysis["target_pcts"],
+                        "risk_pct": analysis["risk_pct"],
+                        "signal_interval": analysis["interval"],
+                        "ema9": analysis["ema9"],
+                        "ema21": analysis["ema21"],
+                    } if analysis else None),
+                    "message": "شموع Binance Spot المغلقة — مستويات فنية إرشادية من تحليل ساعة واحدة، دون تنفيذ أوامر.",
                 }
             elif action == "liquidity_heatmap":
                 from crypto_scanner import capture_liquidity_heatmap
