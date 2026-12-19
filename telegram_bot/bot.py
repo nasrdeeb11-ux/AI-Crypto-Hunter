@@ -561,7 +561,7 @@ async def resetdemo(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if not await guard(update):
         return
     engine.reset(update.effective_chat.id)
-    await update.message.reply_text("تمت إعادة المحفظة التجريبية إلى 1000 وحدة افتراضية وحذف صفقاتها.")
+    await update.message.reply_text("تمت إعادة المحفظة التجريبية إلى 10 USDT افتراضية وحذف صفقاتها.")
 
 
 def main():
