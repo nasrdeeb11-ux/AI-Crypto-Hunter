@@ -236,8 +236,8 @@ class DashboardAPIHandler(tornado.web.RequestHandler):
             elif action == "market_chart":
                 symbol = str(payload.get("symbol", "BTCUSDT")).upper()
                 interval = str(payload.get("interval", "1h"))
-                if symbol not in {"BTCUSDT", "ETHUSDT", "BNBUSDT", "SOLUSDT", "XRPUSDT", "ADAUSDT", "DOGEUSDT", "TRXUSDT", "TONUSDT", "DOTUSDT", "LINKUSDT", "AVAXUSDT", "SHIBUSDT", "LTCUSDT", "BCHUSDT", "NEARUSDT", "UNIUSDT", "APTUSDT", "ARBUSDT", "OPUSDT", "INJUSDT", "SUIUSDT", "SEIUSDT", "ATOMUSDT", "ICPUSDT", "AAVEUSDT", "ETCUSDT", "FILUSDT", "RENDERUSDT", "FETUSDT", "TAOUSDT", "WIFUSDT", "PEPEUSDT", "BONKUSDT", "FLOKIUSDT", "JUPUSDT", "PYTHUSDT", "GALAUSDT", "SANDUSDT", "MANAUSDT", "AXSUSDT", "HBARUSDT", "VETUSDT", "ALGOUSDT", "QNTUSDT", "RUNEUSDT", "CRVUSDT", "DYDXUSDT", "ENSUSDT", "ARUSDT"}:
-                    raise ValueError("اختر زوجاً من القائمة المدعومة.")
+                if not TRADINGVIEW_SYMBOL_PATTERN.fullmatch(symbol) or len(symbol) <= 4:
+                    raise ValueError("أدخل زوج Binance Spot USDT صالحاً.")
                 if interval not in {"15m", "1h", "4h"}:
                     raise ValueError("الفترة الزمنية غير مدعومة.")
                 candles = await asyncio.to_thread(fetch_closed_klines, symbol, interval, 120)
@@ -259,9 +259,8 @@ class DashboardAPIHandler(tornado.web.RequestHandler):
             elif action == "liquidity_heatmap":
                 from crypto_scanner import capture_liquidity_heatmap
                 symbol = str(payload.get("symbol", "BTCUSDT")).upper()
-                allowed = {"BTCUSDT", "ETHUSDT", "BNBUSDT", "SOLUSDT", "XRPUSDT", "ADAUSDT", "DOGEUSDT", "TRXUSDT", "TONUSDT", "DOTUSDT", "LINKUSDT", "AVAXUSDT", "SHIBUSDT", "LTCUSDT", "BCHUSDT", "NEARUSDT", "UNIUSDT", "APTUSDT", "ARBUSDT", "OPUSDT", "INJUSDT", "SUIUSDT", "SEIUSDT", "ATOMUSDT", "ICPUSDT", "AAVEUSDT", "ETCUSDT", "FILUSDT", "RENDERUSDT", "FETUSDT", "TAOUSDT", "WIFUSDT", "PEPEUSDT", "BONKUSDT", "FLOKIUSDT", "JUPUSDT", "PYTHUSDT", "GALAUSDT", "SANDUSDT", "MANAUSDT", "AXSUSDT", "HBARUSDT", "VETUSDT", "ALGOUSDT", "QNTUSDT", "RUNEUSDT", "CRVUSDT", "DYDXUSDT", "ENSUSDT", "ARUSDT"}
-                if symbol not in allowed:
-                    raise ValueError("اختر زوجاً من قائمة العملات المدعومة.")
+                if not TRADINGVIEW_SYMBOL_PATTERN.fullmatch(symbol) or len(symbol) <= 4:
+                    raise ValueError("أدخل زوج Binance Spot USDT صالحاً.")
                 data = await capture_liquidity_heatmap(symbol)
                 from liquidity_history import database_configured, initialize_database, save_observation, history_report
                 if database_configured():
